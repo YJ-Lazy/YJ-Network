@@ -5,6 +5,9 @@
     <string name="badge_new">新</string>
     <string name="language">語言</string>
     <string name="system_default">跟隨系統</string>
+    <string name="hide_from_recents">隱藏背景應用程式卡片</string>
+    <string name="hide_from_recents_summary">在最近使用的應用程式中隱藏此程式，不影響背景服務和通知。</string>
+    <string name="hide_from_recents_failed">無法變更最近使用的應用程式中的顯示狀態。</string>
 
     <!-- Common Actions -->
     <string name="ok">確定</string>

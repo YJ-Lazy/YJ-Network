@@ -5,6 +5,9 @@
     <string name="badge_new">Новое</string>
     <string name="language">Язык</string>
     <string name="system_default">Как в системе</string>
+    <string name="hide_from_recents">Скрыть из списка недавних</string>
+    <string name="hide_from_recents_summary">Приложение исчезнет из списка недавних. Фоновые службы и уведомления продолжат работать.</string>
+    <string name="hide_from_recents_failed">Не удалось изменить видимость в списке недавних приложений.</string>
 
     <!-- Common Actions -->
     <string name="ok">OK</string>

@@ -5,6 +5,9 @@
     <string name="badge_new">新</string>
     <string name="language">语言</string>
     <string name="system_default">跟随系统</string>
+    <string name="hide_from_recents">隐藏后台卡片</string>
+    <string name="hide_from_recents_summary">从最近任务中隐藏应用，不影响后台服务和通知。</string>
+    <string name="hide_from_recents_failed">无法更改最近任务中的显示状态。</string>
 
     <!-- Common Actions -->
     <string name="ok">好</string>

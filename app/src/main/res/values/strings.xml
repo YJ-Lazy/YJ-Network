@@ -6,6 +6,9 @@
     <string name="badge_new">New</string>
     <string name="language">Language</string>
     <string name="system_default">System default</string>
+    <string name="hide_from_recents">Hide from Recents</string>
+    <string name="hide_from_recents_summary">Hide the app in Recents without affecting background services or notifications.</string>
+    <string name="hide_from_recents_failed">Could not change visibility in Recents.</string>
 
     <!-- Common Actions -->
     <string name="ok">OK</string>

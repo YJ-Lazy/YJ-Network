@@ -5,6 +5,9 @@
     <string name="badge_new">جدید</string>
     <string name="language">زبان</string>
     <string name="system_default">پیش‌فرض سیستم</string>
+    <string name="hide_from_recents">پنهان کردن از برنامه‌های اخیر</string>
+    <string name="hide_from_recents_summary">پنهان کردن برنامه از فهرست برنامه‌های اخیر روی سرویس‌های پس‌زمینه و اعلان‌ها تأثیری ندارد.</string>
+    <string name="hide_from_recents_failed">تغییر وضعیت نمایش در فهرست برنامه‌های اخیر ممکن نشد.</string>
 
     <!-- Common Actions -->
     <string name="ok">تأیید</string>

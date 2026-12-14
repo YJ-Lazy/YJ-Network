@@ -10,6 +10,7 @@ import android.os.Build
 import android.text.format.Formatter
 import android.util.Log
 import android.widget.Toast
+import androidx.activity.compose.LocalActivity
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -26,6 +27,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -84,6 +86,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -105,6 +108,7 @@ import io.nekohasekai.sfa.compose.topbar.OverrideTopBar
 import io.nekohasekai.sfa.constant.Status
 import io.nekohasekai.sfa.database.Settings
 import io.nekohasekai.sfa.ktx.clipboardText
+import io.nekohasekai.sfa.ktx.setTaskHiddenFromRecents
 import io.nekohasekai.sfa.update.UpdateCheckException
 import io.nekohasekai.sfa.update.UpdateSource
 import io.nekohasekai.sfa.update.UpdateState
@@ -142,6 +146,7 @@ fun AppSettingsScreen(
     }
 
     val context = LocalContext.current
+    val activity = LocalActivity.current
     val scope = rememberCoroutineScope()
     val hasUpdate by UpdateState.hasUpdate
     val updateInfo by UpdateState.updateInfo
@@ -176,6 +181,7 @@ fun AppSettingsScreen(
     var showDisableNotificationDialog by remember { mutableStateOf(false) }
     val notifyApplyChange = rememberApplyServiceChangeNotifier(serviceStatus)
 
+    var hideFromRecents by remember { mutableStateOf(Settings.hideFromRecents) }
     var showLanguageDialog by remember { mutableStateOf(false) }
     val availableLocales = remember { getSupportedLocales(context) }
     var currentLocaleTag by remember {
@@ -577,6 +583,34 @@ fun AppSettingsScreen(
                     ListItemDefaults.colors(
                         containerColor = Color.Transparent,
                     ),
+                )
+
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.hide_from_recents)) },
+                    supportingContent = { Text(stringResource(R.string.hide_from_recents_summary)) },
+                    leadingContent = {
+                        Icon(
+                            imageVector = Icons.Filled.VisibilityOff,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                    },
+                    trailingContent = {
+                        Switch(checked = hideFromRecents, onCheckedChange = null)
+                    },
+                    modifier = Modifier.toggleable(
+                        value = hideFromRecents,
+                        role = Role.Switch,
+                        onValueChange = { hidden ->
+                            if (activity?.setTaskHiddenFromRecents(hidden) == true) {
+                                Settings.hideFromRecents = hidden
+                                hideFromRecents = hidden
+                            } else {
+                                Toast.makeText(context, R.string.hide_from_recents_failed, Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                    ),
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                 )
 
                 ListItem(
