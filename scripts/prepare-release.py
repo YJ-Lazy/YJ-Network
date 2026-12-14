@@ -81,7 +81,8 @@ def collect():
                     require(f"lib/{arch}/{name}" in apk.namelist(), f"Missing APK Root component: {arch}/{name}")
         copy(apks[0], f"YJ-Network-v{version}-{abi}.apk",
              signing_label + ("（ARM64）" if abi == "arm64-v8a" else "（全架构）"))
-    copy(module, f"yj-network-enhance-{prop['version']}.zip", "Root 管理器安装模块；需要 Zygisk Next，安装后手动重启")
+    module_name = f"yj-network-enhance-{prop['version']}.zip"
+    copy(module, module_name, "可选的专属保活和 DNS 增强模块，需 Root 和 Zygisk Next")
     for name in CORE_FILES:
         src = ROOT / "release-core" / name
         with zipfile.ZipFile(src) as aar:
@@ -117,24 +118,37 @@ def collect():
     sums = "".join(f"{digest(p)}  {p.name}\n" for p in sorted(dest.iterdir()))
     (dest / "SHA256SUMS").write_text(sums)
     descriptions["SHA256SUMS"] = "全部发布附件的 SHA-256 校验清单"
-    lines = [f"# YJ-Network v{version}", "", f"- 应用版本：{version}（versionCode {code}）",
-             f"- APK 签名：{signing_label}",
-             f"- YJ-Network 增强模块：{prop['version']}（{prop['id']}）",
-             f"- VPN 内核：{os.environ['CORE_VERSION']}（{os.environ['CORE_REF']}）",
-             f"- Root 后端：AsteriskBOX {tag}（含独立 CLI 启动器、支持 Clash API 的 Root 动态库及辅助组件）",
-             f"- 源码提交：{os.environ['GITHUB_SHA']}", "",
-             "## APK 更新备注", "", notes["APK_NOTES"], "",
-             "## 模块更新备注", "", notes["MODULE_NOTES"], "",
-             "## 内核更新备注", "", notes["CORE_NOTES"], "",
-             "## 下载文件及用途", "", "| 文件 | 用途 |", "| --- | --- |"]
-    lines += [f"| `{name}` | {desc} |".replace("\\`", "`") for name, desc in descriptions.items()]
-    lines += ["", "普通用户直接安装对应 APK；模块仅在需要 DNS 增强时安装。内核附件用于开发、构建及复用。", "",
-              "APK 未套 ZIP；模块 ZIP 和 Root 后端资源包各自独立。", "",
-              "本次发布通过构建、签名及文件校验；真机兼容性以实际测试结果为准。", ""]
+    repo = os.environ.get("GITHUB_REPOSITORY", "YJ-Lazy/YJ-Network")
+    base = f"https://github.com/{repo}/releases/download/v{version}"
+    lines = [
+        f"**YJ-Network v{version} 稳定版** · versionCode {code} · {signing_label}", "",
+        f"[下载 ARM64 APK]({base}/YJ-Network-v{version}-arm64-v8a.apk) · "
+        f"[下载通用 APK]({base}/YJ-Network-v{version}-universal.apk) · "
+        f"[下载可选增强模块]({base}/{module_name})", "",
+        "大多数安卓手机请选择 ARM64，不确定设备架构时可选通用版。两个 APK 任选其一。", "",
+    ]
     if debug_signing:
-        lines += ["## 临时 Debug 签名说明", "",
-                  "此版本按要求使用 Android Debug 签名，而非长期生产签名；APK 仍为 Release 构建。",
-                  "此签名不保证与以往 Debug 构建或未来正式签名一致。如遇签名冲突，请保留旧版并先备份配置；此 APK 不能直接覆盖不同签名的旧版。", ""]
+        lines += ["> **签名提醒**　此 Release 构建使用临时 Android Debug 签名，可能无法覆盖安装旧版。"
+                  "请先备份配置，确认备份可用后再迁移。", ""]
+    else:
+        lines += ["> **升级提醒**　从临时 Debug 签名的版本迁移时，请先备份配置。"
+                  "若系统提示签名冲突，不能直接覆盖安装。", ""]
+    lines += [
+        "## 应用更新", "", notes["APK_NOTES"], "",
+        "## 增强模块与迁移", "", notes["MODULE_NOTES"], "",
+        "## 内核更新", "", notes["CORE_NOTES"], "",
+        "## 构建与校验", "",
+        f"- [源码提交 {os.environ['GITHUB_SHA'][:8]}](https://github.com/{repo}/commit/{os.environ['GITHUB_SHA']})",
+        f"- 增强模块 `{prop['version']}` · `{prop['id']}`",
+        f"- VPN 内核 `{os.environ['CORE_VERSION']}` · `{os.environ['CORE_REF']}`",
+        f"- Root 后端 AsteriskBOX `{tag}` · `{root_recipe}`",
+        f"- [SHA-256 校验清单]({base}/SHA256SUMS)", "",
+        "两个 APK 已通过构建、签名及文件完整性校验。真机兼容性仍需验证。", "",
+        "<details>", "<summary>查看全部附件及用途</summary>", "",
+        "| 文件 | 用途 |", "| --- | --- |",
+    ]
+    lines += [f"| `{name}` | {desc} |" for name, desc in descriptions.items()]
+    lines += ["", "</details>", ""]
     (ROOT / "release-notes.md").write_text("\n".join(lines), encoding="utf-8")
     require(len(descriptions) == 11, "Unexpected number of release assets")
 
