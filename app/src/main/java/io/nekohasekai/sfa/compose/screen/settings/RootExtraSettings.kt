@@ -162,7 +162,7 @@ internal fun EnhanceSettings(status: Status) {
         }
     }
 
-    Text("YJ Enhance", modifier = Modifier.padding(start = 32.dp, top = 8.dp, bottom = 8.dp),
+    Text("YJ-Network Enhance", modifier = Modifier.padding(start = 32.dp, top = 8.dp, bottom = 8.dp),
         style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
     Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {

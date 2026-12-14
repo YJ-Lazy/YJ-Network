@@ -4,12 +4,16 @@ package io.nekohasekai.sfa.bg
 
 import android.content.Context
 import com.topjohnwu.superuser.Shell
+import io.nekohasekai.sfa.R
 import io.nekohasekai.sfa.database.Settings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 
 internal object RootExtraActions {
+    private const val MODULE_ID = "zygisk-next-yj-network-enhance"
+    private const val LEGACY_ID = "zygisk-next-yj-network-enhance"
+    private const val ORIGINAL_ID = "zygisk-next-asterisk-enhance"
     private const val BOOT = "/data/adb/service.d/singbox_yj_start.sh"
     private const val MARKER = "# Managed by SingBox_YJ"
     private fun quote(value: String): String = "'" + value.replace("'", "'\\''") + "'"
@@ -52,39 +56,51 @@ internal object RootExtraActions {
 
     suspend fun keepAlivePolicy(context: Context): KeepAlivePolicy? = withContext(Dispatchers.IO) {
         if (context.packageName != KeepAlivePolicy.PACKAGE || !RootClient.checkRootAvailable()) return@withContext null
-        val module = "zygisk-next-singbox-yj-enhance"
         val result = Shell.cmd(
-            "cd /data/adb/modules/$module && [ ! -e disable ] && [ ! -e remove ] && " +
-                "grep -Fxq 'id=$module' module.prop && head -c 512 keepalive.prop",
+            "cd /data/adb/modules/$MODULE_ID && [ ! -e disable ] && [ ! -e remove ] && " +
+                "grep -Fxq 'id=$MODULE_ID' module.prop && head -c 512 keepalive.prop",
         ).exec()
         if (result.isSuccess) KeepAlivePolicy.parse(result.out) else null
     }
 
-    suspend fun inspectEnhancement(context: Context): String = withContext(Dispatchers.IO) {
+    private suspend fun readEnhancement(context: Context): String? = withContext(Dispatchers.IO) {
         check(RootClient.checkRootAvailable()) { "Root permission unavailable" }
         val daemon = File(context.applicationInfo.nativeLibraryDir, "libasteriskd.so")
         val output = execute("/system/bin/toybox timeout -s TERM -k 2 5 " + quote(daemon.absolutePath) + " enhancement-info").joinToString("\n")
-        if (output == "AE_UNAVAILABLE") return@withContext "SingBox YJ Enhance unavailable (install / reboot required)"
+        if (output == "AE_UNAVAILABLE") return@withContext null
         check(output.startsWith("AE_INFO 1\n") && output.length <= 512) { "Unexpected DNS module response" }
-        if (!output.lineSequence().any { it.startsWith("version=syj-") }) return@withContext "Incompatible DNS module is loaded. Remove AsteriskEnhance and reboot before installing SingBox YJ Enhance."
         output
     }
 
+    suspend fun inspectEnhancement(context: Context): String {
+        val output = readEnhancement(context) ?: return context.getString(R.string.yj_module_unavailable)
+        return when (EnhanceIdentity.parse(output)) {
+            EnhanceIdentity.Current -> "YJ-Network Enhance\n$output"
+            EnhanceIdentity.Legacy -> context.getString(R.string.yj_module_migration) + "\n\n" + output
+            EnhanceIdentity.Other -> context.getString(R.string.yj_module_migration)
+        }
+    }
+
     suspend fun requireOwnEnhancement(context: Context) {
-        val result = inspectEnhancement(context)
-        check(result.startsWith("AE_INFO 1\n") && result.lineSequence().any { it.startsWith("version=syj-") }) { result }
+        val output = checkNotNull(readEnhancement(context)) { context.getString(R.string.yj_module_unavailable) }
+        // Existing installations can continue using DNS until the user migrates.
+        check(EnhanceIdentity.parse(output) != EnhanceIdentity.Other) { context.getString(R.string.yj_module_migration) }
     }
 
     suspend fun installEnhancement(context: Context) = withContext(Dispatchers.IO) {
-        check(RootClient.checkRootAvailable()) { "Root permission unavailable" }
-        val running = inspectEnhancement(context)
-        check(!running.startsWith("Incompatible DNS module")) { running }
-        val archive = File.createTempFile("singbox-yj-enhance-", ".zip", context.cacheDir)
+        val running = readEnhancement(context)
+        val conflict = context.getString(R.string.yj_module_migration)
+        check(running == null || EnhanceIdentity.parse(running) == EnhanceIdentity.Current) { conflict }
+        val compatible = Shell.cmd(
+            "for base in /data/adb/modules /data/adb/modules_update; do " +
+                "[ ! -e \"\$base/$ORIGINAL_ID\" ] && [ ! -e \"\$base/$LEGACY_ID\" ] || { echo conflict; break; }; done",
+        ).exec()
+        check(compatible.isSuccess && compatible.out.isEmpty()) { conflict }
+        val archive = File.createTempFile("yj-network-enhance-", ".zip", context.cacheDir)
         try {
-            context.assets.open("enhance/singbox-yj-enhance.zip").use { input ->
+            context.assets.open("enhance/yj-network-enhance.zip").use { input ->
                 archive.outputStream().use { input.copyTo(it) }
             }
-            execute("set -e; for p in /data/adb/modules/zygisk-next-asterisk-enhance /data/adb/modules_update/zygisk-next-asterisk-enhance; do [ ! -e \"\$p\" ] || { echo 'Remove original AsteriskEnhance and reboot first'; exit 1; }; done")
             val manager = execute("if [ -x /data/adb/apd ]; then echo apatch; " +
                 "elif [ -x /data/adb/ksud ]; then echo ksu; elif command -v magisk >/dev/null 2>&1 && magisk -V >/dev/null 2>&1; then echo magisk; else echo unsupported; fi").joinToString("").trim()
             val cli = when (manager) {

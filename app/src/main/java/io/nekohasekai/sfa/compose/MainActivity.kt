@@ -293,7 +293,7 @@ class MainActivity :
             MaterialTheme {
                 AlertDialog(
                     onDismissRequest = {},
-                    title = { Text("SingBox_YJ") },
+                    title = { Text(stringResource(R.string.app_name)) },
                     text = { Text(error.javaClass.simpleName + ": " + (error.message ?: "Startup failed")) },
                     confirmButton = {
                         TextButton(onClick = { recreate() }) { Text(android.R.string.ok.let { getString(it) }) }

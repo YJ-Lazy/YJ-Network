@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Build the dedicated SingBox YJ Enhance module from pinned GPL source.
+"""Build the dedicated YJ-Network Enhance module from pinned GPL source.
 
 Run after checking out AsteriskEnhance at UPSTREAM_COMMIT. Only a disposable
 source checkout is modified. The upstream wire protocol and resolver algorithms
-are preserved; the root control owner is additionally scoped to SingBox_YJ.
+are preserved; the root control owner is additionally scoped to YJ-Network.
 """
 import argparse
 import os
@@ -14,9 +14,10 @@ import tempfile
 import zipfile
 
 UPSTREAM_COMMIT = "b15d37f7aab4c4f0785a6e2ee407a315c8459cde"
-VERSION = "syj-1.1.0"
-VERSION_CODE = "2"
-MODULE_ID = "zygisk-next-singbox-yj-enhance"
+VERSION = "yjn-1.2.0"
+VERSION_CODE = "3"
+MODULE_ID = "zygisk-next-yj-network-enhance"
+LEGACY_ID = "zygisk-next-singbox-yj-enhance"
 APP_ID = "com.yjlazy.singbox"
 ORIGINAL_ID = "zygisk-next-asterisk-enhance"
 ABIS = ("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
@@ -58,35 +59,40 @@ def main():
         raise RuntimeError("Upstream checkout has local modifications")
     output = args.output.resolve()
     output.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="syj-enhance-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="yjn-enhance-") as tmp:
         tree = pathlib.Path(tmp) / "source"
         shutil.copytree(source, tree, ignore=shutil.ignore_patterns(".git", "build", "dist"))
         module = tree / "module"
         (module / "module.prop").write_text(
-            f"id={MODULE_ID}\nname=SingBox YJ Enhance\nversion={VERSION}\nversionCode={VERSION_CODE}\n"
+            f"id={MODULE_ID}\nname=YJ-Network Enhance\nversion={VERSION}\nversionCode={VERSION_CODE}\n"
             "author=YJ-Lazy; based on Asterisk4Magisk\n"
             "description=YJ-Network DNS and optional service recovery. Action opens settings. Requires Zygisk Next, conflicts with AsteriskEnhance.\n",
             newline="\n",
         )
         add_keepalive(module)
-        # Keep both versions mutually exclusive. Never disable or remove another
+        # Only one module can own the resolver. Never disable or remove another
         # module automatically. The user must remove the original and reboot.
-        replace(module / "customize.sh", 'SKIPUNZIP=1', '''SKIPUNZIP=1
-for old in /data/adb/modules/zygisk-next-asterisk-enhance /data/adb/modules_update/zygisk-next-asterisk-enhance; do
-    [ ! -e "$old" ] || abort "Remove AsteriskEnhance and reboot before installing SingBox YJ Enhance"
+        replace(module / "customize.sh", "before AsteriskEnhance", "before YJ-Network Enhance")
+        replace(module / "customize.sh", 'SKIPUNZIP=1', f"""SKIPUNZIP=1
+for id in {ORIGINAL_ID} {LEGACY_ID}; do
+    for base in /data/adb/modules /data/adb/modules_update; do
+        [ ! -e "$base/$id" ] || abort "Remove $id and reboot before installing YJ-Network Enhance"
+    done
 done
 if grep -q ' @asterisk.enhance.dns$' /proc/net/unix 2>/dev/null; then
-    # A live original may persist after its files were removed. The app checks
-    # the running identity too; direct installs require a clean reboot first.
-    [ -d /data/adb/modules/zygisk-next-singbox-yj-enhance ] || abort "DNS module still loaded; reboot first"
-fi''')
+    [ -d /data/adb/modules/{MODULE_ID} ] || abort "DNS module still loaded; reboot first"
+fi""")
+        # The bridge normally resolves relative to the loaded image. The fallback
+        # path must point to the installed module even when the image is anonymous.
+        replace(tree / "native/netd/entry.cpp", f"/data/adb/modules/{ORIGINAL_ID}/lib/",
+                f"/data/adb/modules/{MODULE_ID}/lib/")
         # Deliberately keep original library basenames and abstract DNS socket
         # for the unchanged daemon protocol. Add a product-specific, fail-closed
         # executable identity check ON TOP OF the existing kernel peer checks.
         auth = tree / "native/broker/peer_auth.cpp"
         replace(auth, "#include <poll.h>", "#include <poll.h>\n#include <cstdio>\n#include <climits>\n#include <string>")
         replace(auth, "bool ae_authorize_control_owner(int connection) {", '''namespace {
-bool syj_is_backend(pid_t pid) {
+bool yjn_is_backend(pid_t pid) {
     char proc[64];
     const int n = std::snprintf(proc, sizeof(proc), "/proc/%d/exe", static_cast<int>(pid));
     if (n <= 0 || static_cast<size_t>(n) >= sizeof(proc)) return false;
@@ -113,19 +119,19 @@ bool syj_is_backend(pid_t pid) {
 }
 bool ae_authorize_control_owner(int connection) {''')
         replace(auth, "    return ae_peer_is_authority(&caller_identity, &authority_identity) != 0;",
-                "    return ae_peer_is_authority(&caller_identity, &authority_identity) != 0 && syj_is_backend(caller.pid);")
+                "    return ae_peer_is_authority(&caller_identity, &authority_identity) != 0 && yjn_is_backend(caller.pid);")
         # Log branding only; preserve wire and marker identifiers.
         for path in (tree / "native").rglob("*.cpp"):
             data = path.read_text()
             if '"AsteriskEnhance"' in data:
-                path.write_text(data.replace('"AsteriskEnhance"', '"SingBoxYJEnhance"'), newline="\n")
+                path.write_text(data.replace('"AsteriskEnhance"', '"YJNetworkEnhance"'), newline="\n")
         recovery = module / "post-fs-data.sh"
-        data = recovery.read_text().replace("-t AsteriskEnhance ", "-t SingBoxYJEnhance ")
+        data = recovery.read_text().replace("-t AsteriskEnhance ", "-t YJNetworkEnhance ")
         # Preserve the shared recovery lock so only one early-boot recovery
         # can run, even if a conflicting module was installed outside the app.
-        data = data.replace("ae_enabled() {\n", '''ae_enabled() {
-    [ ! -e /data/adb/modules/zygisk-next-asterisk-enhance ] || return 1
-''', 1)
+        guards = "".join(f'    [ ! -e /data/adb/modules/{module_id} ] || return 1\n'
+                         for module_id in (ORIGINAL_ID, LEGACY_ID))
+        data = data.replace("ae_enabled() {\n", "ae_enabled() {\n" + guards, 1)
         recovery.write_text(data, newline="\n")
         native_out = pathlib.Path(tmp) / "native"
         subprocess.run([

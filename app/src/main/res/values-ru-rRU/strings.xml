@@ -749,10 +749,12 @@
     <string name="taildrop_open_app">Открыть sing-box</string>
     <string name="taildrop_notification_title">Отправка файлов</string>
     <string name="yj_keep_alive">Поддержка работы YJ-Network</string>
-    <string name="yj_keep_alive_help">Если системе не хватит памяти, она сможет восстановить VPN, прокси или Root-службу этого приложения. После ручной остановки перезапуска не будет. Нужен YJ Enhance 1.1 или новее.</string>
+    <string name="yj_keep_alive_help">Если системе не хватит памяти, она сможет восстановить VPN, прокси или Root-службу этого приложения. После ручной остановки перезапуска не будет. Нужен YJ-Network Enhance 1.2 или новее.</string>
     <string name="yj_keep_alive_stop">Перед изменением настройки остановите службу.</string>
-    <string name="yj_keep_alive_missing">Предоставьте права root, установите YJ Enhance 1.1 или новее и перезагрузите устройство.</string>
+    <string name="yj_keep_alive_missing">Предоставьте права root, установите YJ-Network Enhance 1.2 или новее и перезагрузите устройство.</string>
     <string name="yj_keep_alive_available">Восстановление YJ-Network доступно</string>
     <string name="yj_module_install">Установить или обновить модуль</string>
     <string name="yj_root_module_reboot">Модуль установлен. Перезагрузите устройство и проверьте состояние модуля перед включением восстановления служб или улучшенного DNS.</string>
+    <string name="yj_module_migration">Удалите старый модуль SingBox YJ Enhance или AsteriskEnhance и перезагрузите устройство перед установкой YJ-Network Enhance.</string>
+    <string name="yj_module_unavailable">DNS YJ-Network Enhance не загружен. Установите модуль и перезагрузите устройство.</string>
 </resources>

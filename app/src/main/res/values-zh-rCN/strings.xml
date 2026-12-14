@@ -754,7 +754,7 @@
     <string name="yj_hotspot">热点 / 共享接口</string>
     <string name="yj_hotspot_help">逗号分隔实际接口名称，例如 ap0、wlan1。留空不接管共享流量。</string>
     <string name="yj_dns_enhance">应用 DNS 增强</string>
-    <string name="yj_dns_help">可选 SingBox YJ Enhance，需 Zygisk Next，适用于支持的 Root 模式。安装模块后需重启。</string>
+    <string name="yj_dns_help">可选 YJ-Network Enhance，需 Zygisk Next，适用于支持的 Root 模式。安装模块后需重启。</string>
     <string name="yj_root_saved">设置已保存</string>
     <string name="yj_root_save">保存 Root 设置</string>
     <string name="yj_schedule_monitor">进入定时待机</string>
@@ -763,7 +763,7 @@
     <string name="yj_boot_help">安装独立 service.d 脚本，解锁后启动当前 Root 配置；启用定时控制时进入待机。</string>
     <string name="yj_module_status">模块状态</string>
     <string name="yj_module_install">安装或更新模块</string>
-    <string name="yj_module_confirm">使用当前 Root 管理器安装固定版本 SingBox YJ Enhance？需已安装 Zygisk Next，不会自动重启或启用 LSPosed。</string>
+    <string name="yj_module_confirm">使用当前 Root 管理器安装固定版本 YJ-Network Enhance？需已安装 Zygisk Next，不会自动重启或启用 LSPosed。</string>
     <string name="yj_root_module_reboot">模块已安装。请手动重启设备，检查模块状态后再开启保活或 DNS 增强。</string>
 
     <!-- 订阅脚本覆写 -->
@@ -799,8 +799,10 @@
     <string name="yj_root_diagnostics_copy">复制</string>
     <string name="yj_root_diagnostics_share">分享</string>
     <string name="yj_keep_alive">YJ-Network 专属保活</string>
-    <string name="yj_keep_alive_help">系统回收进程后，尝试恢复本应用的 VPN、代理或 Root 服务。手动停止后不会恢复。需安装 YJ Enhance 1.1 或更高版本。</string>
+    <string name="yj_keep_alive_help">系统回收进程后，尝试恢复本应用的 VPN、代理或 Root 服务。手动停止后不会恢复。需安装 YJ-Network Enhance 1.2 或更高版本。</string>
     <string name="yj_keep_alive_stop">请先停止服务，再修改保活设置。</string>
-    <string name="yj_keep_alive_missing">请授予 Root 权限，安装或更新 YJ Enhance 至 1.1 或更高版本后重启设备。</string>
+    <string name="yj_keep_alive_missing">请授予 Root 权限，安装或更新 YJ-Network Enhance 至 1.2 或更高版本后重启设备。</string>
     <string name="yj_keep_alive_available">YJ-Network 专属保活可用</string>
+    <string name="yj_module_migration">请在 Root 管理器卸载旧版 SingBox YJ Enhance 或 AsteriskEnhance 并重启，再安装 YJ-Network Enhance。原有的 YJ DNS 设置可以保留。</string>
+    <string name="yj_module_unavailable">YJ-Network Enhance 的 DNS 功能尚未加载，请安装模块后重启设备。</string>
 </resources>

@@ -51,7 +51,7 @@ YJ-Network 将原版 VPN 运行环境与新增 Root 运行环境分开维护：
 
 YJ-Network 增加了基于 GPL 许可的 [AsteriskBOX](https://github.com/Asterisk4Magisk/AsteriskBOX) 架构的 Root 运行环境。当前集成以 AsteriskBOX v1.2.4 为基础，使用 asteriskd 守护进程、独立构建的 Root CLI 核心，以及所需的原生网络辅助程序。
 
-Root 模式需要可正常工作的 Root 环境。**Root 后端本身不要求 LSPosed，也不要求安装 AsteriskEnhance。** 独立的 SingBox YJ Enhance DNS 模块属于另一项扩展，具体以模块说明为准。
+Root 模式需要可正常工作的 Root 环境。**Root 后端本身不要求 LSPosed，也不要求安装 AsteriskEnhance。** 独立的 YJ-Network Enhance DNS 模块属于另一项扩展，具体以模块说明为准。
 
 ### Root 运行结构
 
@@ -253,7 +253,7 @@ YJ-Network 为远程 sing-box 订阅增加了明确的配置覆写流程。每�
 ## 后台运行
 
 - **设置 → 应用 → 隐藏后台卡片** 只隐藏最近任务中的主界面。仍可从桌面或通知返回，不影响服务通知。
-- **设置 → 服务 → YJ Enhance → YJ-Network 专属保活** 默认关闭。停止服务，在已安装 Zygisk Next 的设备上安装或更新 Enhance 至 syj-1.1.0，手动重启，确认模块状态后打开开关。模块管理器的操作按钮也可打开此页。
+- **设置 → 服务 → YJ-Network Enhance → YJ-Network 专属保活** 默认关闭。停止服务，在已安装 Zygisk Next 的设备上安装或更新 Enhance 至 yjn-1.2.0，手动重启，确认模块状态后打开开关。模块管理器的操作按钮也可打开此页。
 - 开启后，Android 回收进程时可尝试恢复本应用之前成功运行的 VPN、代理或 Root 服务。恢复时会核对模块策略。恢复后 60 秒内再次被回收则停止重试。定时待机恢复为待机。手动停止或撤销 VPN 授权会清除恢复记录。保活不接管开机自启，实际恢复时机由系统决定。
 
 ## Debug 构建
@@ -264,7 +264,9 @@ Debug 工作流会优先从本仓库 Releases 恢复经过验证且版本匹配�
 
 ## Enhance 模块独立发布
 
-模块版本和 versionCode 定义在 scripts/build-yj-enhance.py。CI 会从永久组件 Release 恢复 singbox-yj-enhance.zip，并验证 SHA256SUMS、构建方案和模块元数据。只有缺少对应版本时才需要首次编译（或恢复匹配的缓存 ZIP）并发布。修改源码或构建方案必须提升模块版本和 versionCode；已发布组件不会被覆盖。
+**旧模块迁移**  新模块使用 ID `zygisk-next-yj-network-enhance`（yjn-1.2.0，versionCode 3）。已安装旧版 SingBox YJ Enhance 或 AsteriskEnhance 时，请先在 Root 管理器中卸载旧模块并重启，再安装新版并重启。应用不会自动卸载其他模块。应用包名保持 `com.yjlazy.singbox`。
+
+模块版本和 versionCode 定义在 scripts/build-yj-enhance.py。CI 会从永久组件 Release 恢复 yj-network-enhance.zip，并验证 SHA256SUMS、构建方案和模块元数据。只有缺少对应版本时才需要首次编译（或恢复匹配的缓存 ZIP）并发布。修改源码或构建方案必须提升模块版本和 versionCode；已发布组件不会被覆盖。
 
 普通 Debug 构建只上传 APK。正式应用 Release 仍会附带同一份已验证模块 ZIP，并将其嵌入 APK，但不会重新构建模块。组件 Release 标记为 prerelease，不会取代最新应用 Release。
 

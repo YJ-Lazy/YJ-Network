@@ -62,11 +62,11 @@ def collect():
         shutil.copyfile(src, dest / name)
         descriptions[name] = description
     apk_dir = ROOT / "app/build/outputs/apk/other/release"
-    module = ROOT / "app/src/main/assets/enhance/singbox-yj-enhance.zip"
+    module = ROOT / "app/src/main/assets/enhance/yj-network-enhance.zip"
     with zipfile.ZipFile(module) as archive:
         require(archive.testzip() is None, "Invalid enhancement module")
         prop = dict(line.split("=", 1) for line in archive.read("module.prop").decode().splitlines() if "=" in line)
-        require(prop["id"] == "zygisk-next-singbox-yj-enhance", "Unexpected module ID")
+        require(prop["id"] == "zygisk-next-yj-network-enhance", "Unexpected module ID")
         for abi in ABIS:
             for name in ("libasterisk_enhance.so", "libae_resolver29.so"):
                 require(archive.read(f"lib/{abi}/{name}").startswith(b"\x7fELF"), f"Invalid module library: {abi}/{name}")
@@ -75,13 +75,13 @@ def collect():
         require(len(apks) == 1, f"Expected exactly one signed {abi} APK")
         with zipfile.ZipFile(apks[0]) as apk:
             require(apk.testzip() is None and "AndroidManifest.xml" in apk.namelist(), f"Invalid APK: {abi}")
-            require(apk.read("assets/enhance/singbox-yj-enhance.zip") == module.read_bytes(), "APK module differs from release module")
+            require(apk.read("assets/enhance/yj-network-enhance.zip") == module.read_bytes(), "APK module differs from release module")
             for arch in (ABIS if abi == "universal" else (abi,)):
                 for name in HELPERS:
                     require(f"lib/{arch}/{name}" in apk.namelist(), f"Missing APK Root component: {arch}/{name}")
         copy(apks[0], f"YJ-Network-v{version}-{abi}.apk",
              signing_label + ("（ARM64）" if abi == "arm64-v8a" else "（全架构）"))
-    copy(module, f"singbox-yj-enhance-{prop['version']}.zip", "Root 管理器安装模块；需要 Zygisk Next，安装后手动重启")
+    copy(module, f"yj-network-enhance-{prop['version']}.zip", "Root 管理器安装模块；需要 Zygisk Next，安装后手动重启")
     for name in CORE_FILES:
         src = ROOT / "release-core" / name
         with zipfile.ZipFile(src) as aar:
@@ -119,7 +119,7 @@ def collect():
     descriptions["SHA256SUMS"] = "全部发布附件的 SHA-256 校验清单"
     lines = [f"# YJ-Network v{version}", "", f"- 应用版本：{version}（versionCode {code}）",
              f"- APK 签名：{signing_label}",
-             f"- DNS 增强模块：{prop['version']}（{prop['id']}）",
+             f"- YJ-Network 增强模块：{prop['version']}（{prop['id']}）",
              f"- VPN 内核：{os.environ['CORE_VERSION']}（{os.environ['CORE_REF']}）",
              f"- Root 后端：AsteriskBOX {tag}（含独立 CLI 启动器、支持 Clash API 的 Root 动态库及辅助组件）",
              f"- 源码提交：{os.environ['GITHUB_SHA']}", "",

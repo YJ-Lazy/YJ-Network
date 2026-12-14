@@ -82,7 +82,7 @@ class RootDaemonService : Service() {
         }
         stopRequested.set(false)
         status.value = Status.Starting
-        notification.show("SingBox_YJ", R.string.status_starting)
+        notification.show(getString(R.string.app_name), R.string.status_starting)
         val boot = intent?.getBooleanExtra(EXTRA_BOOT, false) == true
         val monitor = keepAlive.restoreMonitor || intent?.getBooleanExtra(EXTRA_MONITOR, false) == true
         worker = scope.launch { runBackend(boot, monitor) }
@@ -219,7 +219,7 @@ class RootDaemonService : Service() {
                         Settings.startedByUser = true
                         keepAlive.running(monitor = scheduled && current != "running")
                         runCatching { notification.close() }
-                        notification.show("SingBox_YJ · " + prepared.mode.uppercase(),
+                        notification.show(getString(R.string.app_name) + " · " + prepared.mode.uppercase(),
                             if (current == "running") R.string.status_started else R.string.yj_schedule_standby)
                         if (current == "running") notification.start()
                         observedResident = true

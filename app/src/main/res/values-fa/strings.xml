@@ -739,10 +739,12 @@
     <string name="endpoint_browser_too_many_windows">صفحه احراز هویت پنجره‌های مرورگر زیادی باز کرد.</string>
     <string name="endpoint_browser_profile_unavailable">احراز هویت مرورگر در این دستگاه در دسترس نیست.</string>
     <string name="yj_keep_alive">فعال نگه داشتن YJ-Network</string>
-    <string name="yj_keep_alive_help">اگر سیستم فرایند را برای آزاد کردن حافظه ببندد، برای بازیابی سرویس VPN، پروکسی یا روت همین برنامه تلاش می‌شود. پس از توقف دستی بازیابی انجام نمی‌شود. به YJ Enhance نسخه ۱٫۱ یا بالاتر نیاز است.</string>
+    <string name="yj_keep_alive_help">اگر سیستم فرایند را برای آزاد کردن حافظه ببندد، برای بازیابی سرویس VPN، پروکسی یا روت همین برنامه تلاش می‌شود. پس از توقف دستی بازیابی انجام نمی‌شود. به YJ-Network Enhance نسخه ۱٫۲ یا بالاتر نیاز است.</string>
     <string name="yj_keep_alive_stop">برای تغییر این تنظیم ابتدا سرویس را متوقف کنید.</string>
-    <string name="yj_keep_alive_missing">دسترسی روت بدهید، YJ Enhance نسخه ۱٫۱ یا بالاتر را نصب و دستگاه را راه‌اندازی مجدد کنید.</string>
+    <string name="yj_keep_alive_missing">دسترسی روت بدهید، YJ-Network Enhance نسخه ۱٫۲ یا بالاتر را نصب و دستگاه را راه‌اندازی مجدد کنید.</string>
     <string name="yj_keep_alive_available">بازیابی سرویس YJ-Network در دسترس است</string>
     <string name="yj_module_install">نصب یا به‌روزرسانی ماژول</string>
     <string name="yj_root_module_reboot">ماژول نصب شد. پیش از فعال کردن بازیابی یا بهبود DNS، دستگاه را راه‌اندازی مجدد و وضعیت ماژول را بررسی کنید.</string>
+    <string name="yj_module_migration">پیش از نصب YJ-Network Enhance، ماژول قدیمی SingBox YJ Enhance یا AsteriskEnhance را حذف و دستگاه را مجدداً راه‌اندازی کنید.</string>
+    <string name="yj_module_unavailable">DNS ماژول YJ-Network Enhance بارگیری نشده است. ماژول را نصب و دستگاه را مجدداً راه‌اندازی کنید.</string>
 </resources>

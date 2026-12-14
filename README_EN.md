@@ -51,7 +51,7 @@ This separation is intended to keep Root-mode failures isolated from the existin
 
 YJ-Network adds a Root runtime based on the GPL-licensed [AsteriskBOX](https://github.com/Asterisk4Magisk/AsteriskBOX) architecture. The current integration uses the AsteriskBOX v1.2.4 design, the asteriskd supervisor, a separately built Root CLI core and the required native helper programs.
 
-Root mode requires a working Root environment. **LSPosed and AsteriskEnhance are not required by the Root backend itself.** The separate SingBox YJ Enhance DNS module is a distinct extension.
+Root mode requires a working Root environment. **LSPosed and AsteriskEnhance are not required by the Root backend itself.** The separate YJ-Network Enhance DNS module is a distinct extension.
 
 ### Root runtime structure
 
@@ -253,7 +253,7 @@ See [Subscription Override Design](docs/SUBSCRIPTION_OVERRIDE_DESIGN.md) and [Su
 ## Background operation
 
 - **Settings → App → Hide from Recents** hides the main task. The launcher icon and foreground notification remain available.
-- **Settings → Service → YJ Enhance → YJ-Network keep-alive** is off by default. Stop the service, install or update Enhance to syj-1.1.0 on a device with Zygisk Next, reboot manually and check module status before enabling it. The module manager action opens this page.
+- **Settings → Service → YJ-Network Enhance → YJ-Network keep-alive** is off by default. Stop the service, install or update Enhance to yjn-1.2.0 on a device with Zygisk Next, reboot manually and check module status before enabling it. The module manager action opens this page.
 - Android can try to restore this app’s last working VPN, proxy or Root service after process reclamation. The app validates the module policy on recovery. A second interruption within 60 seconds of recovery ends the attempt. Scheduled standby resumes in standby. A manual stop or VPN permission revocation clears the session. Boot settings are independent and Android controls restart timing.
 
 ## Debug builds
@@ -264,7 +264,9 @@ The independent Root CLI core is built with Clash API from pinned AndroidLibBoxL
 
 ## Independent Enhance module releases
 
-The module version and versionCode are defined in scripts/build-yj-enhance.py. CI restores singbox-yj-enhance.zip from the permanent enhance-<version>-<versionCode> component release and verifies SHA256SUMS, build recipe and module metadata. Only a missing version needs first-time compilation (or recovery of a matching cached ZIP) and publication. Changes to source or build recipe require a version and versionCode bump; published artifacts are never overwritten.
+YJ-Network Enhance uses ID `zygisk-next-yj-network-enhance` (yjn-1.2.0, versionCode 3). Remove any legacy SingBox YJ Enhance or AsteriskEnhance module using the root manager and reboot before installing the new module. Reboot again after installation. The Android package stays `com.yjlazy.singbox`.
+
+The module version and versionCode are defined in scripts/build-yj-enhance.py. CI restores yj-network-enhance.zip from the permanent enhance-<version>-<versionCode> component release and verifies SHA256SUMS, build recipe and module metadata. Only a missing version needs first-time compilation (or recovery of a matching cached ZIP) and publication. Changes to source or build recipe require a version and versionCode bump; published artifacts are never overwritten.
 
 Ordinary Debug builds upload only APKs. Official app releases still include the same verified module ZIP and embed it in the APK, without rebuilding it. Component releases are marked prerelease and do not replace the latest app release.
 
