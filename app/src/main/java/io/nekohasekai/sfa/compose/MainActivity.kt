@@ -54,8 +54,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
@@ -82,6 +80,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.fromHtml
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -112,6 +111,8 @@ import io.nekohasekai.sfa.compat.isWidthAtLeastBreakpointCompat
 import io.nekohasekai.sfa.compose.base.GlobalEventBus
 import io.nekohasekai.sfa.compose.base.SelectableMessageDialog
 import io.nekohasekai.sfa.compose.base.UiEvent
+import io.nekohasekai.sfa.compose.component.PhoneTab
+import io.nekohasekai.sfa.compose.component.PhoneTabBar
 import io.nekohasekai.sfa.compose.component.RemoteStatusBar
 import io.nekohasekai.sfa.compose.component.ServiceStatusBar
 import io.nekohasekai.sfa.compose.component.SnackbarHost
@@ -1074,7 +1075,8 @@ class MainActivity :
                     val serviceRunning =
                         currentServiceStatus == Status.Started || currentServiceStatus == Status.Starting
                     val showStatusBar = isRemote || serviceRunning || currentServiceStatus == Status.Stopping
-                    val showStartFab = !isRemote && !serviceRunning && dashboardUiState.selectedProfileId != -1L
+                    val showStartFab = !isRemote && currentServiceStatus == Status.Stopped && dashboardUiState.selectedProfileId != -1L
+                    val dashboardControls = !isRemote && currentRoute == Screen.Dashboard.route
                     val bottomOverlayPadding = paddingValues.calculateBottomPadding()
 
                     NavHost(
@@ -1082,6 +1084,15 @@ class MainActivity :
                         serviceStatus = currentServiceStatus,
                         showStartFab = showStartFab,
                         showStatusBar = showStatusBar,
+                        rootStandby = rootStandby,
+                        onDashboardGroups = {
+                            if (useNavigationRail) navController.navigate(Screen.Groups.route) { launchSingleTop = true }
+                            else showGroupsSheet = true
+                        },
+                        onDashboardConnections = {
+                            if (useNavigationRail) navController.navigate(Screen.Connections.route) { launchSingleTop = true }
+                            else showConnectionsSheet = true
+                        },
                         newProfileArgs = newProfileArgs,
                         onClearNewProfileArgs = { newProfileArgs = NewProfileArgs() },
                         onOpenNewProfile = openNewProfile,
@@ -1113,7 +1124,7 @@ class MainActivity :
                             )
                         } else {
                             ServiceStatusBar(
-                                visible = showStatusBar && !isSubScreen,
+                                visible = showStatusBar && !isSubScreen && !dashboardControls,
                                 serviceStatus = currentServiceStatus,
                                 startTime = dashboardUiState.serviceStartTime,
                                 groupsCount = dashboardUiState.groupsCount,
@@ -1121,13 +1132,13 @@ class MainActivity :
                                 onGroupsClick = { showGroupsSheet = true },
                                 connectionsCount = dashboardUiState.connectionsCount,
                                 onConnectionsClick = { showConnectionsSheet = true },
-                                onStopClick = { dashboardViewModel.toggleService() },
+                                onStopClick = { dashboardViewModel.toggleService(currentServiceStatus) },
                                 modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = bottomOverlayPadding),
                             )
                         }
                     }
 
-                    val showPadFab = useNavigationRail && !isSubScreen && (showStartFab || showStatusBar)
+                    val showPadFab = useNavigationRail && !isSubScreen && !dashboardControls && (showStartFab || showStatusBar)
                     if (useNavigationRail) {
                         androidx.compose.animation.AnimatedVisibility(
                             visible = showPadFab,
@@ -1184,7 +1195,7 @@ class MainActivity :
                                 ExtendedFloatingActionButton(
                                     onClick = {
                                         if (isRunning || isStopping) {
-                                            dashboardViewModel.toggleService()
+                                            dashboardViewModel.toggleService(currentServiceStatus)
                                         } else {
                                             startService()
                                         }
@@ -1245,7 +1256,7 @@ class MainActivity :
                     } else {
                         // Start FAB (shown when service is stopped and a profile is selected)
                         androidx.compose.animation.AnimatedVisibility(
-                            visible = !isRemote &&
+                            visible = !isRemote && !dashboardControls &&
                                 currentServiceStatus == Status.Stopped &&
                                 dashboardUiState.selectedProfileId != -1L &&
                                 !isSubScreen,
@@ -1353,9 +1364,9 @@ class MainActivity :
                     bottomBar = {
                         if (!isSubScreen) {
                             val hasUpdate by UpdateState.hasUpdate
-                            NavigationBar {
+                            PhoneTabBar {
                                 bottomNavigationScreens.forEach { screen ->
-                                    NavigationBarItem(
+                                    PhoneTab(
                                         icon = {
                                             if (screen == Screen.Settings && hasUpdate) {
                                                 BadgedBox(badge = { Badge(containerColor = MaterialTheme.colorScheme.primary) }) {
@@ -1373,7 +1384,7 @@ class MainActivity :
                                                 Icon(screen.icon, contentDescription = null)
                                             }
                                         },
-                                        label = { Text(stringResource(screen.titleRes)) },
+                                        label = { Text(stringResource(screen.titleRes), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                                         selected =
                                         currentDestination?.hierarchy?.any {
                                             it.route == screen.route

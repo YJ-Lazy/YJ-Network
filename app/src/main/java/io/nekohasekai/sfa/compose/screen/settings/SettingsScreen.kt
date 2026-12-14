@@ -42,6 +42,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import io.nekohasekai.sfa.R
@@ -58,7 +59,9 @@ import io.nekohasekai.sfa.utils.HookStatusClient
 fun SettingsScreen(navController: NavController) {
     OverrideTopBar {
         TopAppBar(
-            title = { Text(stringResource(R.string.title_settings)) },
+            title = {
+                Text(stringResource(R.string.title_settings), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            },
         )
     }
 

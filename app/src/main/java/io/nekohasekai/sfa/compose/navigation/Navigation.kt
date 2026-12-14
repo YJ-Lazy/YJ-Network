@@ -99,6 +99,9 @@ fun NavHost(
     onClearNewProfileArgs: () -> Unit = {},
     onOpenNewProfile: (NewProfileArgs) -> Unit = {},
     dashboardViewModel: DashboardViewModel? = null,
+    rootStandby: Boolean = false,
+    onDashboardGroups: () -> Unit = {},
+    onDashboardConnections: () -> Unit = {},
     logViewModel: LogViewModel? = null,
     groupsViewModel: GroupsViewModel? = null,
     connectionsViewModel: ConnectionsViewModel? = null,
@@ -115,22 +118,14 @@ fun NavHost(
         modifier = modifier,
     ) {
         composable(Screen.Dashboard.route) {
-            if (dashboardViewModel != null) {
-                DashboardScreen(
-                    serviceStatus = serviceStatus,
-                    showStartFab = showStartFab,
-                    showStatusBar = showStatusBar,
-                    onOpenNewProfile = onOpenNewProfile,
-                    viewModel = dashboardViewModel,
-                )
-            } else {
-                DashboardScreen(
-                    serviceStatus = serviceStatus,
-                    showStartFab = showStartFab,
-                    showStatusBar = showStatusBar,
-                    onOpenNewProfile = onOpenNewProfile,
-                )
-            }
+            DashboardScreen(
+                serviceStatus = serviceStatus,
+                rootStandby = rootStandby,
+                onOpenGroups = onDashboardGroups,
+                onOpenConnections = onDashboardConnections,
+                onOpenNewProfile = onOpenNewProfile,
+                viewModel = dashboardViewModel ?: viewModel(),
+            )
         }
 
         composable(Screen.Log.route) {

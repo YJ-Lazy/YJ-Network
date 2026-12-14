@@ -32,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -177,7 +178,11 @@ private fun StatusItem(text: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun UptimeText(startTime: Long, modifier: Modifier = Modifier) {
+fun UptimeText(
+    startTime: Long,
+    modifier: Modifier = Modifier,
+    color: Color = MaterialTheme.colorScheme.onPrimaryContainer,
+) {
     var currentTime by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
     LaunchedEffect(startTime) {
@@ -203,7 +208,7 @@ fun UptimeText(startTime: Long, modifier: Modifier = Modifier) {
         text = formattedTime,
         style = MaterialTheme.typography.labelLarge,
         fontWeight = FontWeight.Medium,
-        color = MaterialTheme.colorScheme.onPrimaryContainer,
+        color = color,
         modifier = modifier,
     )
 }

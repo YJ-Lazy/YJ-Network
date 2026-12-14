@@ -757,4 +757,7 @@
     <string name="yj_root_module_reboot">Модуль установлен. Перезагрузите устройство и проверьте состояние модуля перед включением восстановления служб или улучшенного DNS.</string>
     <string name="yj_module_migration">Удалите старый модуль SingBox YJ Enhance или AsteriskEnhance и перезагрузите устройство перед установкой YJ-Network Enhance.</string>
     <string name="yj_module_unavailable">DNS YJ-Network Enhance не загружен. Установите модуль и перезагрузите устройство.</string>
+    <string name="yj_proxy_mode">Прокси</string>
+    <string name="yj_network_speed">Скорость сети</string>
+    <string name="yj_traffic_total">Всего %1$s</string>
 </resources>

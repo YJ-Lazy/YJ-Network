@@ -747,4 +747,7 @@
     <string name="yj_root_module_reboot">ماژول نصب شد. پیش از فعال کردن بازیابی یا بهبود DNS، دستگاه را راه‌اندازی مجدد و وضعیت ماژول را بررسی کنید.</string>
     <string name="yj_module_migration">پیش از نصب YJ-Network Enhance، ماژول قدیمی SingBox YJ Enhance یا AsteriskEnhance را حذف و دستگاه را مجدداً راه‌اندازی کنید.</string>
     <string name="yj_module_unavailable">DNS ماژول YJ-Network Enhance بارگیری نشده است. ماژول را نصب و دستگاه را مجدداً راه‌اندازی کنید.</string>
+    <string name="yj_proxy_mode">پروکسی</string>
+    <string name="yj_network_speed">سرعت شبکه</string>
+    <string name="yj_traffic_total">مجموع %1$s</string>
 </resources>

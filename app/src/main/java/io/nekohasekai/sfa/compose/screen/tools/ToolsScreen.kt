@@ -48,6 +48,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import io.nekohasekai.sfa.R
@@ -79,7 +80,9 @@ fun ToolsScreen(
 
     OverrideTopBar {
         TopAppBar(
-            title = { Text(stringResource(R.string.title_tools)) },
+            title = {
+                Text(stringResource(R.string.title_tools), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            },
             actions = {
                 if (remoteServers.isNotEmpty()) {
                     Box {

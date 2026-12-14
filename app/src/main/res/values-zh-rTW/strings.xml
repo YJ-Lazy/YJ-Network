@@ -769,4 +769,7 @@
     <string name="yj_root_module_reboot">已安裝模組。請重新開機並檢查模組狀態，再開啟保活或 DNS 增強。</string>
     <string name="yj_module_migration">請先移除舊版 SingBox YJ Enhance 或 AsteriskEnhance，重新開機後再安裝 YJ-Network Enhance。</string>
     <string name="yj_module_unavailable">YJ-Network Enhance DNS 尚未載入。請安裝模組並重新開機。</string>
+    <string name="yj_proxy_mode">一般代理</string>
+    <string name="yj_network_speed">即時網速</string>
+    <string name="yj_traffic_total">累計 %1$s</string>
 </resources>

@@ -104,11 +104,11 @@ data class DashboardUiState(
         listOf(
             CardGroup.UploadTraffic,
             CardGroup.DownloadTraffic,
+            CardGroup.ClashMode,
+            CardGroup.SystemProxy,
+            CardGroup.Profiles,
             CardGroup.Debug,
             CardGroup.Connections,
-            CardGroup.SystemProxy,
-            CardGroup.ClashMode,
-            CardGroup.Profiles,
         ),
     val showCardSettingsDialog: Boolean = false,
 ) {
@@ -241,8 +241,9 @@ class DashboardViewModel :
         }
     }
 
-    fun toggleService() {
-        when (currentState.serviceStatus) {
+    // A scheduled Root supervisor is still stoppable while its data feed is idle.
+    fun toggleService(status: Status) {
+        when (status) {
             Status.Starting, Status.Started -> stopService()
             Status.Stopped -> sendGlobalEvent(UiEvent.RequestStartService)
             else -> { /* Ignore while transitioning */ }
@@ -548,7 +549,7 @@ class DashboardViewModel :
     private fun reloadStartedAt() {
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                val startedAt = Libbox.newStandaloneCommandClient().startedAt
+                val startedAt = CommandTarget.standaloneClient().startedAt
                 withContext(Dispatchers.Main) {
                     updateState {
                         copy(serviceStartTime = startedAt)
@@ -761,11 +762,11 @@ class DashboardViewModel :
     private fun getDefaultItemOrder() = listOf(
         CardGroup.UploadTraffic,
         CardGroup.DownloadTraffic,
+        CardGroup.ClashMode,
+        CardGroup.SystemProxy,
+        CardGroup.Profiles,
         CardGroup.Debug,
         CardGroup.Connections,
-        CardGroup.SystemProxy,
-        CardGroup.ClashMode,
-        CardGroup.Profiles,
     )
 
     private fun loadItemOrder(): List<CardGroup> {

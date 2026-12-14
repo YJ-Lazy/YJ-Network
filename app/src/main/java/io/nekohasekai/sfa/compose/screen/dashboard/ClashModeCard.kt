@@ -1,6 +1,6 @@
 package io.nekohasekai.sfa.compose.screen.dashboard
 
-import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -11,20 +11,23 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.UnfoldMore
+import androidx.compose.material.icons.outlined.AltRoute
+import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.Rule
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -45,6 +48,7 @@ import io.nekohasekai.sfa.R
 @Composable
 fun ClashModeCard(modes: List<String>, selectedMode: String, onModeSelected: (String) -> Unit, modifier: Modifier = Modifier) {
     Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
         modifier = modifier.fillMaxWidth(),
     ) {
         Column(
@@ -79,38 +83,46 @@ fun ClashModeCard(modes: List<String>, selectedMode: String, onModeSelected: (St
                 val textStyle = MaterialTheme.typography.labelLarge
                 val density = LocalDensity.current
 
-                val totalTextWidth = remember(modes, textStyle, density) {
-                    modes.sumOf { mode ->
-                        textMeasurer.measure(mode, textStyle).size.width
-                    }
+                val longest = remember(modes, textStyle, density) {
+                    modes.maxOfOrNull { textMeasurer.measure(it, textStyle).size.width } ?: 0
                 }
-                val buttonPadding = with(density) { (24.dp * modes.size).roundToPx() }
-                val estimatedWidth = totalTextWidth + buttonPadding
-                val availableWidth = with(density) { maxWidth.roundToPx() }
-
-                val useDropdown = estimatedWidth > availableWidth
-
-                if (useDropdown) {
-                    ModeDropdown(
-                        modes = modes,
-                        selectedMode = selectedMode,
-                        onModeSelected = onModeSelected,
-                    )
+                val fits = with(density) {
+                    (longest + 26.dp.roundToPx()) * modes.size <= maxWidth.roundToPx()
+                }
+                if (!fits || modes.size > 4) {
+                    ModeDropdown(modes, selectedMode, onModeSelected)
                 } else {
-                    SingleChoiceSegmentedButtonRow(
-                        modifier = Modifier.fillMaxWidth(),
+                    Row(
+                        modifier = Modifier.fillMaxWidth().selectableGroup(),
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
                     ) {
                         modes.forEachIndexed { index, mode ->
-                            SegmentedButton(
-                                shape =
-                                SegmentedButtonDefaults.itemShape(
-                                    index = index,
-                                    count = modes.size,
-                                ),
+                            val selected = mode == selectedMode
+                            val colors = MaterialTheme.colorScheme
+                            val startRadius = if (index == 0) 28.dp else 8.dp
+                            val endRadius = if (index == modes.lastIndex) 28.dp else 8.dp
+                            Surface(
+                                selected = selected,
                                 onClick = { onModeSelected(mode) },
-                                selected = mode == selectedMode,
+                                shape = if (selected) CircleShape else RoundedCornerShape(startRadius, endRadius, endRadius, startRadius),
+                                color = if (selected) colors.primary else colors.surfaceContainerHigh,
+                                contentColor = if (selected) colors.onPrimary else colors.onSurfaceVariant,
+                                modifier = Modifier.weight(1f),
                             ) {
-                                Text(mode)
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                                    modifier = Modifier.padding(vertical = 9.dp),
+                                ) {
+                                    val icon = when (mode.lowercase()) {
+                                        "global", "全局" -> Icons.Outlined.Language
+                                        "rule", "规则", "規則" -> Icons.Outlined.Rule
+                                        "direct", "直连", "直連" -> Icons.Outlined.AltRoute
+                                        else -> if (selected) Icons.Default.Check else Icons.Outlined.Tune
+                                    }
+                                    Icon(icon, null, Modifier.size(18.dp))
+                                    Text(mode, style = textStyle, fontWeight = FontWeight.SemiBold)
+                                }
                             }
                         }
                     }
@@ -128,11 +140,7 @@ private fun ModeDropdown(modes: List<String>, selectedMode: String, onModeSelect
         Surface(
             onClick = { expanded = true },
             shape = RoundedCornerShape(12.dp),
-            color = if (isSystemInDarkTheme()) {
-                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-            } else {
-                MaterialTheme.colorScheme.surfaceDim
-            },
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Row(

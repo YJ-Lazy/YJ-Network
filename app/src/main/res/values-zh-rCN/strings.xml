@@ -805,4 +805,7 @@
     <string name="yj_keep_alive_available">YJ-Network 专属保活可用</string>
     <string name="yj_module_migration">请在 Root 管理器卸载旧版 SingBox YJ Enhance 或 AsteriskEnhance 并重启，再安装 YJ-Network Enhance。原有的 YJ DNS 设置可以保留。</string>
     <string name="yj_module_unavailable">YJ-Network Enhance 的 DNS 功能尚未加载，请安装模块后重启设备。</string>
+    <string name="yj_proxy_mode">普通代理</string>
+    <string name="yj_network_speed">实时网速</string>
+    <string name="yj_traffic_total">累计 %1$s</string>
 </resources>

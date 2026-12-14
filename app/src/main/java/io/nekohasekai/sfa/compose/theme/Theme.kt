@@ -21,8 +21,9 @@ import androidx.core.view.WindowCompat
 
 private val DarkColorScheme =
     darkColorScheme(
-        primary = SingBoxPrimary,
-        secondary = SingBoxPrimaryLight,
+        primary = Color(0xFFFFB1CB),
+        onPrimary = Color(0xFF650030),
+        secondary = Color(0xFFE4BDC9),
         tertiary = LogBlue,
     )
 
@@ -66,7 +67,7 @@ fun Theme(
     dynamicColor: Boolean = true,
     content: @Composable () -> Unit,
 ) {
-    val colorScheme =
+    val palette =
         when {
             dynamicColor && Build.VERSION.SDK_INT >= 31 -> {
                 val context = LocalContext.current
@@ -76,6 +77,21 @@ fun Theme(
             darkTheme -> DarkColorScheme
             else -> LightColorScheme
         }
+
+    // Grouped lists and cards share a raised surface in both dynamic palettes.
+    val colorScheme = if (darkTheme) {
+        palette.copy(
+            background = palette.surfaceDim,
+            surface = palette.surfaceDim,
+        )
+    } else {
+        palette.copy(
+            background = palette.surfaceContainerLow,
+            surface = palette.surfaceContainerLow,
+            surfaceContainer = palette.surfaceContainerLowest,
+            surfaceContainerHigh = palette.surfaceContainer,
+        )
+    }
 
     val view = LocalView.current
     if (!view.isInEditMode) {

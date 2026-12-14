@@ -89,6 +89,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
@@ -142,7 +143,9 @@ fun LogScreen(
 
     OverrideTopBar {
         TopAppBar(
-            title = { Text(resolvedTitle) },
+            title = {
+                Text(resolvedTitle, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            },
             navigationIcon = {
                 if (onBack != null) {
                     IconButton(onClick = onBack) {

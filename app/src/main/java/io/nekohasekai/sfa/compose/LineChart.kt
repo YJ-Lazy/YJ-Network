@@ -27,6 +27,7 @@ fun LineChart(
     lineColor: Color = MaterialTheme.colorScheme.primary,
     gridColor: Color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
     animate: Boolean = true,
+    smooth: Boolean = false,
 ) {
     val animationProgress = remember { Animatable(if (animate) 0f else 1f) }
 
@@ -51,16 +52,18 @@ fun LineChart(
         val pointCount = data.size
 
         // Draw horizontal grid lines
-        val gridLineCount = 3
-        for (i in 0..gridLineCount) {
-            val y = height * i / gridLineCount
-            drawLine(
-                color = gridColor,
-                start = Offset(0f, y),
-                end = Offset(width, y),
-                strokeWidth = 1.dp.toPx(),
-                pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 10f), 0f),
-            )
+        if (gridColor != Color.Transparent) {
+            val gridLineCount = 3
+            for (i in 0..gridLineCount) {
+                val y = height * i / gridLineCount
+                drawLine(
+                    color = gridColor,
+                    start = Offset(0f, y),
+                    end = Offset(width, y),
+                    strokeWidth = 1.dp.toPx(),
+                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 10f), 0f),
+                )
+            }
         }
 
         if (pointCount > 1) {
@@ -78,15 +81,14 @@ fun LineChart(
 
             // Build the path
             path.moveTo(points[0].x, points[0].y)
-            for (i in 1 until points.size) {
-                val progress = if (animate) animationProgress.value else 1f
-                val pointIndex = (i * progress).toInt().coerceAtMost(points.size - 1)
-
-                if (i <= pointIndex) {
-                    val prev = points[i - 1]
-                    val current = points[i]
-
-                    // Simple line connection
+            val progressIndex = ((points.size - 1) * animationProgress.value).toInt().coerceIn(0, points.lastIndex)
+            for (i in 1..progressIndex) {
+                val prev = points[i - 1]
+                val current = points[i]
+                if (smooth) {
+                    val middle = (prev.x + current.x) / 2f
+                    path.cubicTo(middle, prev.y, middle, current.y, current.x, current.y)
+                } else {
                     path.lineTo(current.x, current.y)
                 }
             }
@@ -107,25 +109,10 @@ fun LineChart(
             val fillPath = Path()
             fillPath.addPath(path)
 
-            // Complete the fill area
-            if (points.isNotEmpty()) {
-                val progressIndex = ((points.size - 1) * animationProgress.value).toInt()
-                val lastPoint =
-                    if (progressIndex >= 0 && progressIndex < points.size) {
-                        points[progressIndex]
-                    } else {
-                        points.last()
-                    }
-
-                fillPath.lineTo(lastPoint.x, height)
-                fillPath.lineTo(0f, height)
-                fillPath.lineTo(points[0].x, points[0].y)
-
-                drawPath(
-                    path = fillPath,
-                    color = lineColor.copy(alpha = 0.1f),
-                )
-            }
+            fillPath.lineTo(points[progressIndex].x, height)
+            fillPath.lineTo(0f, height)
+            fillPath.close()
+            drawPath(path = fillPath, color = lineColor.copy(alpha = 0.12f))
         }
     }
 }
