@@ -791,9 +791,9 @@
     <string name="yj_root_boot">Start at boot (Root)</string>
     <string name="yj_boot_help">Installs a dedicated service.d script. Starts the selected Root profile after unlock; scheduled mode enters standby.</string>
     <string name="yj_module_status">Module status</string>
-    <string name="yj_module_install">Install DNS module</string>
+    <string name="yj_module_install">Install or update module</string>
     <string name="yj_module_confirm">Install the pinned upstream SingBox YJ Enhance package using your root manager? Zygisk Next must already be installed. This does not reboot or enable LSPosed.</string>
-    <string name="yj_root_module_reboot">Module installation completed. Reboot manually when ready; check status before enabling DNS enhancement.</string>
+    <string name="yj_root_module_reboot">Module installed. Reboot manually, then check module status before turning on service recovery or DNS enhancement.</string>
 
     <!-- Subscription script overrides -->
     <string name="subscription_scripts">Subscription scripts</string>
@@ -827,4 +827,9 @@
     <string name="yj_root_diagnostics_unavailable">Root diagnostics unavailable. Check Root permission and try again.</string>
     <string name="yj_root_diagnostics_copy">Copy</string>
     <string name="yj_root_diagnostics_share">Share</string>
+    <string name="yj_keep_alive">YJ-Network keep-alive</string>
+    <string name="yj_keep_alive_help">Let Android restore this app’s VPN, proxy or Root service after memory pressure. Manual stops are respected. Requires YJ Enhance 1.1 or later.</string>
+    <string name="yj_keep_alive_stop">Stop the service before changing recovery settings.</string>
+    <string name="yj_keep_alive_missing">Grant root access, install or update YJ Enhance to 1.1 or later, then reboot.</string>
+    <string name="yj_keep_alive_available">YJ-Network recovery is available</string>
 </resources>

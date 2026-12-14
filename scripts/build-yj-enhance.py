@@ -14,9 +14,10 @@ import tempfile
 import zipfile
 
 UPSTREAM_COMMIT = "b15d37f7aab4c4f0785a6e2ee407a315c8459cde"
-VERSION = "syj-1.0.0"
-VERSION_CODE = "1"
+VERSION = "syj-1.1.0"
+VERSION_CODE = "2"
 MODULE_ID = "zygisk-next-singbox-yj-enhance"
+APP_ID = "com.yjlazy.singbox"
 ORIGINAL_ID = "zygisk-next-asterisk-enhance"
 ABIS = ("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
 
@@ -25,6 +26,22 @@ def replace(path, old, new):
     if data.count(old) != 1:
         raise RuntimeError(f"Upstream patch anchor mismatch: {path}")
     path.write_text(data.replace(old, new, 1), newline="\n")
+
+def add_keepalive(module):
+    # The module only supplies policy for its own client. Its manager action
+    # opens a visible settings page and cannot start a service or opt a user in.
+    (module / "keepalive.prop").write_text(
+        f"protocol=1\npackage={APP_ID}\nrearmSeconds=60\n", newline="\n")
+    (module / "action.sh").write_text(
+        "#!/system/bin/sh\n"
+        f"exec am start --user current -n {APP_ID}/io.nekohasekai.sfa.compose.MainActivity "
+        f"-a {APP_ID}.action.SERVICE_SETTINGS\n", newline="\n")
+    replace(module / "customize.sh", "module.prop zn_modules.txt",
+            "module.prop keepalive.prop action.sh zn_modules.txt")
+    replace(module / "customize.sh", 'set_perm "$MODPATH/$BOOT_SCRIPT" 0 0 0755',
+            '''set_perm "$MODPATH/$BOOT_SCRIPT" 0 0 0755
+[ -s "$MODPATH/keepalive.prop" ] && [ -s "$MODPATH/action.sh" ] || abort "Missing YJ-Network policy"
+set_perm "$MODPATH/action.sh" 0 0 0755''')
 
 def main():
     parser = argparse.ArgumentParser()
@@ -48,9 +65,10 @@ def main():
         (module / "module.prop").write_text(
             f"id={MODULE_ID}\nname=SingBox YJ Enhance\nversion={VERSION}\nversionCode={VERSION_CODE}\n"
             "author=YJ-Lazy; based on Asterisk4Magisk\n"
-            "description=SingBox_YJ DNS enhancement. Requires Zygisk Next; conflicts with AsteriskEnhance.\n",
+            "description=YJ-Network DNS and optional service recovery. Action opens settings. Requires Zygisk Next, conflicts with AsteriskEnhance.\n",
             newline="\n",
         )
+        add_keepalive(module)
         # Keep both versions mutually exclusive. Never disable or remove another
         # module automatically. The user must remove the original and reboot.
         replace(module / "customize.sh", 'SKIPUNZIP=1', '''SKIPUNZIP=1
@@ -124,7 +142,7 @@ bool ae_authorize_control_owner(int connection) {''')
                     z.write(path, path.relative_to(module).as_posix())
             z.write(tree / "LICENSE", "LICENSE")
             z.writestr("SOURCE.txt", "Based on https://github.com/Asterisk4Magisk/AsteriskEnhance/tree/"
-                       + UPSTREAM_COMMIT + "\nSingBox_YJ source and build patch: https://github.com/YJ-Lazy/SingBox_YJ\n")
+                       + UPSTREAM_COMMIT + "\nYJ-Network source and build patch: https://github.com/YJ-Lazy/YJ-Network\n")
             for abi in ABIS:
                 for name in ("libasterisk_enhance.so", "libae_resolver29.so", "runtime-identity.prop"):
                     path = native_out / abi / name
@@ -132,6 +150,8 @@ bool ae_authorize_control_owner(int connection) {''')
                         raise RuntimeError(f"Not an ELF library: {path}")
                     z.write(path, f"lib/{abi}/{name}")
         with zipfile.ZipFile(output) as z:
+            if z.read("keepalive.prop") != (module / "keepalive.prop").read_bytes() or not z.read("action.sh"):
+                raise RuntimeError("Missing service recovery files")
             if z.testzip() is not None:
                 raise RuntimeError("Generated module ZIP is invalid")
         print(f"Built {output} ({VERSION})")

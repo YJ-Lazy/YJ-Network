@@ -748,4 +748,11 @@
     <string name="taildrop_dismiss">Закрыть</string>
     <string name="taildrop_open_app">Открыть sing-box</string>
     <string name="taildrop_notification_title">Отправка файлов</string>
+    <string name="yj_keep_alive">Поддержка работы YJ-Network</string>
+    <string name="yj_keep_alive_help">Если системе не хватит памяти, она сможет восстановить VPN, прокси или Root-службу этого приложения. После ручной остановки перезапуска не будет. Нужен YJ Enhance 1.1 или новее.</string>
+    <string name="yj_keep_alive_stop">Перед изменением настройки остановите службу.</string>
+    <string name="yj_keep_alive_missing">Предоставьте права root, установите YJ Enhance 1.1 или новее и перезагрузите устройство.</string>
+    <string name="yj_keep_alive_available">Восстановление YJ-Network доступно</string>
+    <string name="yj_module_install">Установить или обновить модуль</string>
+    <string name="yj_root_module_reboot">Модуль установлен. Перезагрузите устройство и проверьте состояние модуля перед включением восстановления служб или улучшенного DNS.</string>
 </resources>

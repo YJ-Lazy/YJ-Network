@@ -50,6 +50,16 @@ internal object RootExtraActions {
         Settings.dataStore.flush()
     }
 
+    suspend fun keepAlivePolicy(context: Context): KeepAlivePolicy? = withContext(Dispatchers.IO) {
+        if (context.packageName != KeepAlivePolicy.PACKAGE || !RootClient.checkRootAvailable()) return@withContext null
+        val module = "zygisk-next-singbox-yj-enhance"
+        val result = Shell.cmd(
+            "cd /data/adb/modules/$module && [ ! -e disable ] && [ ! -e remove ] && " +
+                "grep -Fxq 'id=$module' module.prop && head -c 512 keepalive.prop",
+        ).exec()
+        if (result.isSuccess) KeepAlivePolicy.parse(result.out) else null
+    }
+
     suspend fun inspectEnhancement(context: Context): String = withContext(Dispatchers.IO) {
         check(RootClient.checkRootAvailable()) { "Root permission unavailable" }
         val daemon = File(context.applicationInfo.nativeLibraryDir, "libasteriskd.so")

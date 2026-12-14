@@ -50,6 +50,7 @@ class RootDaemonService : Service() {
         val phase = phaseState.asStateFlow()
     }
     private val status = MutableLiveData(Status.Stopped)
+    private val keepAlive = ServiceKeepAlive(this)
     private lateinit var binder: ServiceBinder
     private lateinit var notification: ServiceNotification
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -74,14 +75,18 @@ class RootDaemonService : Service() {
     override fun onBind(intent: Intent?): IBinder = binder
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (worker?.isActive == true || status.value != Status.Stopped) return START_NOT_STICKY
+        if (worker?.isActive == true || status.value != Status.Stopped) return keepAlive.startMode
+        if (!keepAlive.begin(restarting = intent == null)) {
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
         stopRequested.set(false)
         status.value = Status.Starting
         notification.show("SingBox_YJ", R.string.status_starting)
         val boot = intent?.getBooleanExtra(EXTRA_BOOT, false) == true
-        val monitor = intent?.getBooleanExtra(EXTRA_MONITOR, false) == true
+        val monitor = keepAlive.restoreMonitor || intent?.getBooleanExtra(EXTRA_MONITOR, false) == true
         worker = scope.launch { runBackend(boot, monitor) }
-        return START_NOT_STICKY
+        return keepAlive.startMode
     }
 
 
@@ -135,6 +140,7 @@ class RootDaemonService : Service() {
 
     private fun requestStop() {
         if (status.value == Status.Stopped || status.value == Status.Stopping) return
+        keepAlive.stop()
         stopRequested.set(true)
         status.value = Status.Stopping
         // Do not cancel an in-flight Binder start: keep the returned session
@@ -150,6 +156,7 @@ class RootDaemonService : Service() {
         try {
             val prepared = withContext(Dispatchers.IO) {
                 Settings.dataStore.initialize()
+                keepAlive.verifyRecovery()
                 if (boot) {
                     check(Settings.rootBootEnabled && ServiceMode.isRoot(Settings.rootMode)) { "Root boot disabled" }
                     Settings.rebuildServiceMode()
@@ -210,6 +217,7 @@ class RootDaemonService : Service() {
                         phaseState.value = current
                         status.value = Status.Started // Resident supervisor stays stoppable.
                         Settings.startedByUser = true
+                        keepAlive.running(monitor = scheduled && current != "running")
                         runCatching { notification.close() }
                         notification.show("SingBox_YJ · " + prepared.mode.uppercase(),
                             if (current == "running") R.string.status_started else R.string.yj_schedule_standby)
@@ -238,6 +246,7 @@ class RootDaemonService : Service() {
             }
         } finally {
             withContext(NonCancellable) {
+                keepAlive.stop()
                 status.value = Status.Stopping
                 withContext(Dispatchers.IO) {
                     if (failure != null) RootDiagnostics.record(diagnosticsDir, "service_failed")

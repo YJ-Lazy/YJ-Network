@@ -84,6 +84,7 @@ class BoxService(
     private val status = MutableLiveData(Status.Stopped)
     private val binder = ServiceBinder(status)
     private val notification = ServiceNotification(status, service)
+    private val keepAlive = ServiceKeepAlive(service)
     @Volatile private lateinit var commandServer: CommandServer
     private val stopRequested = AtomicBoolean(false)
     private var startupWatchdog: Job? = null
@@ -210,6 +211,7 @@ class BoxService(
                 if (stopRequested.get()) false else {
                     status.value = Status.Started
                     notification.show(lastProfileName, R.string.status_started)
+                    keepAlive.running()
                     true
                 }
             }
@@ -324,6 +326,7 @@ class BoxService(
 
     @OptIn(DelicateCoroutinesApi::class)
     private fun stopService() {
+        keepAlive.stop()
         if (status.value == Status.Starting) {
             requestStartupStop()
             return
@@ -379,6 +382,7 @@ class BoxService(
     }
 
     private suspend fun stopAndAlert(type: Alert, message: String? = null) {
+        keepAlive.stop()
         startupWatchdog?.cancel()
         Log.w(TAG, "Stopping: $type at $startupStage: $message")
         runCatching {
@@ -409,9 +413,12 @@ class BoxService(
     }
 
     @OptIn(DelicateCoroutinesApi::class)
-    @Suppress("SameReturnValue")
-    internal fun onStartCommand(): Int {
-        if (status.value != Status.Stopped) return Service.START_NOT_STICKY
+    internal fun onStartCommand(intent: Intent?): Int {
+        if (status.value != Status.Stopped) return keepAlive.startMode
+        if (!keepAlive.begin(restarting = intent == null)) {
+            service.stopSelf()
+            return Service.START_NOT_STICKY
+        }
         stopRequested.set(false)
         startupStage = "initialization"
         status.value = Status.Starting
@@ -443,8 +450,11 @@ class BoxService(
         }
 
         GlobalScope.launch(Dispatchers.IO) {
-            Settings.startedByUser = true
             try {
+                Settings.dataStore.initialize()
+                keepAlive.verifyRecovery()
+                if (intent == null) check(Settings.serviceClass() == service.javaClass) { "Service mode changed" }
+                Settings.startedByUser = true
                 Application.application.setupLibbox()
                 startupStage = "command server"
                 startCommandServer()
@@ -461,7 +471,7 @@ class BoxService(
             }
             startService()
         }
-        return Service.START_NOT_STICKY
+        return keepAlive.startMode
     }
 
     internal fun onBind(): IBinder = binder

@@ -250,6 +250,12 @@ The override engine currently accepts **native sing-box JSON**. Direct Clash YAM
 
 See [Subscription Override Design](docs/SUBSCRIPTION_OVERRIDE_DESIGN.md) and [Subscription Script v1 format](docs/subscription-script-v1.md) for implementation details.
 
+## Background operation
+
+- **Settings → App → Hide from Recents** hides the main task. The launcher icon and foreground notification remain available.
+- **Settings → Service → YJ Enhance → YJ-Network keep-alive** is off by default. Stop the service, install or update Enhance to syj-1.1.0 on a device with Zygisk Next, reboot manually and check module status before enabling it. The module manager action opens this page.
+- Android can try to restore this app’s last working VPN, proxy or Root service after process reclamation. The app validates the module policy on recovery. A second interruption within 60 seconds of recovery ends the attempt. Scheduled standby resumes in standby. A manual stop or VPN permission revocation clears the session. Boot settings are independent and Android controls restart timing.
+
 ## Debug builds
 
 The Debug workflow restores the verified, versioned libbox.aar from this repository's Releases. If no matching core exists, it builds only missing libraries and publishes the merged and per-ABI AARs with SHA256SUMS as a permanent core release. The tag identifies the exact upstream revision, Go/NDK versions and binding recipe. App-only updates reuse the published VPN AAR.

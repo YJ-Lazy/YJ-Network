@@ -250,6 +250,12 @@ YJ-Network 为远程 sing-box 订阅增加了明确的配置覆写流程。每�
 
 更多实现细节见 [订阅覆写设计](docs/SUBSCRIPTION_OVERRIDE_DESIGN.md) 和 [订阅脚本 v1 格式](docs/subscription-script-v1.md)。
 
+## 后台运行
+
+- **设置 → 应用 → 隐藏后台卡片** 只隐藏最近任务中的主界面。仍可从桌面或通知返回，不影响服务通知。
+- **设置 → 服务 → YJ Enhance → YJ-Network 专属保活** 默认关闭。停止服务，在已安装 Zygisk Next 的设备上安装或更新 Enhance 至 syj-1.1.0，手动重启，确认模块状态后打开开关。模块管理器的操作按钮也可打开此页。
+- 开启后，Android 回收进程时可尝试恢复本应用之前成功运行的 VPN、代理或 Root 服务。恢复时会核对模块策略。恢复后 60 秒内再次被回收则停止重试。定时待机恢复为待机。手动停止或撤销 VPN 授权会清除恢复记录。保活不接管开机自启，实际恢复时机由系统决定。
+
 ## Debug 构建
 
 Debug 工作流会优先从本仓库 Releases 恢复经过验证且版本匹配的 libbox.aar。如果不存在匹配核心，只构建缺失的库，并将合并版及各 ABI AAR 连同 SHA256SUMS 发布为永久核心组件 Release。标签记录准确的上游版本、Go/NDK 版本和绑定构建方案。仅修改应用时复用已发布的 VPN AAR。

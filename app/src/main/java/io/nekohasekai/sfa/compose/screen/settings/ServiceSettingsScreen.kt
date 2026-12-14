@@ -202,6 +202,8 @@ fun ServiceSettingsScreen(
             }
         }
 
+        EnhanceSettings(serviceStatus)
+
         Text(
             text = stringResource(R.string.yj_run_mode),
             style = MaterialTheme.typography.labelLarge,

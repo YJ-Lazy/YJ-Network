@@ -762,9 +762,9 @@
     <string name="yj_root_boot">开机自启（Root）</string>
     <string name="yj_boot_help">安装独立 service.d 脚本，解锁后启动当前 Root 配置；启用定时控制时进入待机。</string>
     <string name="yj_module_status">模块状态</string>
-    <string name="yj_module_install">安装 DNS 模块</string>
+    <string name="yj_module_install">安装或更新模块</string>
     <string name="yj_module_confirm">使用当前 Root 管理器安装固定版本 SingBox YJ Enhance？需已安装 Zygisk Next，不会自动重启或启用 LSPosed。</string>
-    <string name="yj_root_module_reboot">模块安装完成，请在合适时手动重启，检查模块状态后再启用 DNS 增强。</string>
+    <string name="yj_root_module_reboot">模块已安装。请手动重启设备，检查模块状态后再开启保活或 DNS 增强。</string>
 
     <!-- 订阅脚本覆写 -->
     <string name="subscription_scripts">订阅脚本</string>
@@ -798,4 +798,9 @@
     <string name="yj_root_diagnostics_unavailable">无法读取 Root 诊断日志，请检查 Root 权限后重试。</string>
     <string name="yj_root_diagnostics_copy">复制</string>
     <string name="yj_root_diagnostics_share">分享</string>
+    <string name="yj_keep_alive">YJ-Network 专属保活</string>
+    <string name="yj_keep_alive_help">系统回收进程后，尝试恢复本应用的 VPN、代理或 Root 服务。手动停止后不会恢复。需安装 YJ Enhance 1.1 或更高版本。</string>
+    <string name="yj_keep_alive_stop">请先停止服务，再修改保活设置。</string>
+    <string name="yj_keep_alive_missing">请授予 Root 权限，安装或更新 YJ Enhance 至 1.1 或更高版本后重启设备。</string>
+    <string name="yj_keep_alive_available">YJ-Network 专属保活可用</string>
 </resources>

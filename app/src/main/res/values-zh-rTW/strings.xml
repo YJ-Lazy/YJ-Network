@@ -760,4 +760,11 @@
 
     <string name="subscription_script_execution_success">最近執行：%1$s · 成功</string>
     <string name="subscription_script_execution_failed">最近執行：%1$s · 失敗；保留上次有效設定</string>
+    <string name="yj_keep_alive">YJ-Network 專屬保活</string>
+    <string name="yj_keep_alive_help">系統回收程序後，嘗試恢復本程式的 VPN、代理或 Root 服務。手動停止後不會恢復。需安裝 YJ Enhance 1.1 以上版本。</string>
+    <string name="yj_keep_alive_stop">請先停止服務，再修改保活設定。</string>
+    <string name="yj_keep_alive_missing">請授予 Root 權限，安裝或更新 YJ Enhance 至 1.1 以上版本並重新開機。</string>
+    <string name="yj_keep_alive_available">YJ-Network 專屬保活可用</string>
+    <string name="yj_module_install">安裝或更新模組</string>
+    <string name="yj_root_module_reboot">已安裝模組。請重新開機並檢查模組狀態，再開啟保活或 DNS 增強。</string>
 </resources>

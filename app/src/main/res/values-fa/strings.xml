@@ -738,4 +738,11 @@
     <string name="endpoint_browser_navigation_failed">پیمایش مرورگر ناموفق بود: %1$s</string>
     <string name="endpoint_browser_too_many_windows">صفحه احراز هویت پنجره‌های مرورگر زیادی باز کرد.</string>
     <string name="endpoint_browser_profile_unavailable">احراز هویت مرورگر در این دستگاه در دسترس نیست.</string>
+    <string name="yj_keep_alive">فعال نگه داشتن YJ-Network</string>
+    <string name="yj_keep_alive_help">اگر سیستم فرایند را برای آزاد کردن حافظه ببندد، برای بازیابی سرویس VPN، پروکسی یا روت همین برنامه تلاش می‌شود. پس از توقف دستی بازیابی انجام نمی‌شود. به YJ Enhance نسخه ۱٫۱ یا بالاتر نیاز است.</string>
+    <string name="yj_keep_alive_stop">برای تغییر این تنظیم ابتدا سرویس را متوقف کنید.</string>
+    <string name="yj_keep_alive_missing">دسترسی روت بدهید، YJ Enhance نسخه ۱٫۱ یا بالاتر را نصب و دستگاه را راه‌اندازی مجدد کنید.</string>
+    <string name="yj_keep_alive_available">بازیابی سرویس YJ-Network در دسترس است</string>
+    <string name="yj_module_install">نصب یا به‌روزرسانی ماژول</string>
+    <string name="yj_root_module_reboot">ماژول نصب شد. پیش از فعال کردن بازیابی یا بهبود DNS، دستگاه را راه‌اندازی مجدد و وضعیت ماژول را بررسی کنید.</string>
 </resources>

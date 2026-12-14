@@ -315,6 +315,10 @@ class MainActivity :
         if (intent == null) {
             return
         }
+        if (intent.action == "com.yjlazy.singbox.action.SERVICE_SETTINGS") {
+            pendingNavigationRoute.value = "settings/service"
+            return
+        }
         if (intent.categories?.contains("de.robv.android.xposed.category.MODULE_SETTINGS") == true) {
             pendingNavigationRoute.value = "settings/privilege"
         }
