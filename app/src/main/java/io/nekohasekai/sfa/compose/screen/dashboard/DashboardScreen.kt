@@ -42,6 +42,7 @@ import io.nekohasekai.sfa.R
 import io.nekohasekai.sfa.compose.component.RemoteControlMenuItems
 import io.nekohasekai.sfa.compose.component.rememberRemoteServers
 import io.nekohasekai.sfa.compose.navigation.NewProfileArgs
+import io.nekohasekai.sfa.compose.screen.settings.RootSessionPanel
 import io.nekohasekai.sfa.compose.topbar.LocalScaffoldPadding
 import io.nekohasekai.sfa.compose.topbar.OverrideTopBar
 import io.nekohasekai.sfa.constant.Status
@@ -186,18 +187,20 @@ fun DashboardScreen(
         ) {
             if (!isRemote) {
                 item(key = "service-overview") {
-                    ServiceOverviewCard(
-                        status = serviceStatus,
-                        standby = rootStandby && serviceStatus == Status.Started,
-                        state = uiState,
-                        onToggle = { viewModel.toggleService(serviceStatus) },
-                        onChooseProfile = {
-                            if (uiState.profiles.isEmpty()) viewModel.showAddProfileSheet()
-                            else viewModel.showProfilePickerSheet()
-                        },
-                        onGroups = onOpenGroups,
-                        onConnections = onOpenConnections,
-                    )
+                    RootSessionPanel(serviceStatus, dashboard = true) {
+                        ServiceOverviewCard(
+                            status = serviceStatus,
+                            standby = rootStandby && serviceStatus == Status.Started,
+                            state = uiState,
+                            onToggle = { viewModel.toggleService(serviceStatus) },
+                            onChooseProfile = {
+                                if (uiState.profiles.isEmpty()) viewModel.showAddProfileSheet()
+                                else viewModel.showProfilePickerSheet()
+                            },
+                            onGroups = onOpenGroups,
+                            onConnections = onOpenConnections,
+                        )
+                    }
                 }
             }
             // Dynamic dashboard cards

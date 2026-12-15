@@ -837,4 +837,16 @@
     <string name="yj_proxy_mode">Proxy</string>
     <string name="yj_network_speed">Network speed</string>
     <string name="yj_traffic_total">Total %1$s</string>
+    <string name="yj_session_title">Root session recovery</string>
+    <string name="yj_session_hint">Check for a session left running after an app update. Requires Root.</string>
+    <string name="yj_session_check">Check status</string>
+    <string name="yj_session_wait">Waiting for the supervisor…</string>
+    <string name="yj_session_found">%1$s · %2$s. This session is running independently of the current app.</string>
+    <string name="yj_session_idle">No active supervisor detected.</string>
+    <string name="yj_session_closed">The supervisor confirmed a clean shutdown.</string>
+    <string name="yj_session_changed">Session changed or ownership could not be verified. No stop was sent.</string>
+    <string name="yj_session_error">Could not verify the session. Check Root access. Restart the device if routing is still affected.</string>
+    <string name="yj_session_stop">Close session</string>
+    <string name="yj_session_confirm">Disconnect %1$s and exit scheduled standby? Your profile and boot settings will be kept.</string>
+    <string name="yj_update_stop_failed">Update paused. Check the Root session under Settings → Service and stop it before retrying.</string>
 </resources>

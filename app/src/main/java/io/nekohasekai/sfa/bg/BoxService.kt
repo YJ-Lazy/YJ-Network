@@ -59,6 +59,8 @@ class BoxService(
     companion object {
         private const val PROFILE_UPDATE_INTERVAL = 15L * 60 * 1000 // 15 minutes in milliseconds
         private const val TAG = "BoxService"
+        private val active = java.util.concurrent.atomic.AtomicReference<BoxService?>()
+        internal val managing get() = active.get() != null
 
         @OptIn(DelicateCoroutinesApi::class)
         fun start() = GlobalScope.launch(Dispatchers.Main.immediate) {
@@ -356,6 +358,7 @@ class BoxService(
             Settings.startedByUser = false
             Settings.dataStore.flush()
             withContext(Dispatchers.Main) {
+                active.compareAndSet(this@BoxService, null)
                 status.value = Status.Stopped
                 service.stopSelf()
             }
@@ -407,6 +410,7 @@ class BoxService(
             binder.broadcast { callback ->
                 callback.onServiceAlert(type.ordinal, message)
             }
+            active.compareAndSet(this@BoxService, null)
             status.value = Status.Stopped
             service.stopSelf()
         }
@@ -421,6 +425,7 @@ class BoxService(
         }
         stopRequested.set(false)
         startupStage = "initialization"
+        active.set(this)
         status.value = Status.Starting
         notification.show(lastProfileName, R.string.status_starting)
         startupWatchdog = GlobalScope.launch(Dispatchers.Main) {
@@ -477,6 +482,7 @@ class BoxService(
     internal fun onBind(): IBinder = binder
 
     internal fun onDestroy() {
+        active.compareAndSet(this@BoxService, null)
         startupWatchdog?.cancel()
         idleModeUpdates.cancel()
         idleModeScope.cancel()

@@ -67,6 +67,7 @@ internal class RootDaemonSession(
     }
 
     private fun exitedStatus(child: java.lang.Process): String {
+        if (child.exitValue() == 0) return "exited"
         // Give both pipes a bounded chance to deliver the terminal diagnostic.
         outputReader?.join(500)
         errorReader?.join(500)
@@ -240,9 +241,8 @@ internal class RootDaemonSession(
                                 it.optString("owner") == "asteriskbox"
                         } == true
                     }.getOrDefault(false)
-                    if (ours) {
-                        runCatching { command("shutdown") }.onFailure { Log.w("RootBackend", "Supervisor shutdown failed", it) }
-                    }
+                    val reply = if (ours) runCatching { command("shutdown") }
+                        .onFailure { Log.w("RootBackend", "Supervisor shutdown failed", it) }.getOrNull() else null
                     // Asteriskd handles SIGTERM with its own reverse cleanup.
                     // Process.destroy targets this child, not a process name.
                     if (!child.waitForExit(10_000)) {
@@ -251,6 +251,10 @@ internal class RootDaemonSession(
                             Log.e("RootBackend", "Owned supervisor did not exit after SIGTERM; refusing unsafe SIGKILL")
                             throw IllegalStateException("Root supervisor still stopping; another start is blocked")
                         }
+                    }
+                    check(child.exitValue() == 0 && (reply == null || (reply.exit == 0 &&
+                        reply.json?.optInt("protocolVersion") == protocolVersion && resultCode(reply.json) == "ok"))) {
+                        "Root supervisor did not confirm clean shutdown"
                     }
                 }
             }

@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
+<title>YJ-Network · Root 服务</title>
+<link rel="stylesheet" href="style.css">
+<script defer src="control.js"></script>
+</head>
+<body>
+<main>
+<header>
+  <span class="mark" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M6 9l10 9L26 9M16 18v8"/><circle cx="6" cy="9" r="3"/><circle cx="26" cy="9" r="3"/><circle cx="16" cy="25" r="3"/></svg></span>
+  <div>YJ-Network <small>Enhance</small></div>
+  <button id="refresh" aria-label="刷新状态"><svg viewBox="0 0 24 24"><path d="M20 4v6h-6M20 10a8 8 0 1 0-.2 5"/></svg></button>
+</header>
+<h1>Root 服务</h1>
+<section id="panel" data-state="pending">
+  <div class="top"><span id="phase" role="status">正在检查</span><span class="stamp" id="time"></span></div>
+  <div class="row">
+    <div><small>当前模式</small><strong id="mode">—</strong></div>
+    <button type="button" id="toggle" role="switch" aria-label="Root 服务" aria-checked="false" disabled></button>
+  </div>
+  <p id="hint" aria-live="polite">正在读取本机守护进程状态…</p>
+</section>
+<div id="confirm" hidden>
+  <strong id="question"></strong>
+  <p id="detail"></p>
+  <div class="actions"><button id="cancel">取消</button><button id="accept">确定</button></div>
+</div>
+<button id="settings"><span>打开 APP 服务设置<small>模式、定时和保活</small></span><span aria-hidden="true">›</span></button>
+<footer>更新 APP 前先关闭服务。更新后如果 APP 显示未运行，可在这里检查旧会话并关闭。此开关不控制系统 VPN。</footer>
+</main>
+</body>
+</html>

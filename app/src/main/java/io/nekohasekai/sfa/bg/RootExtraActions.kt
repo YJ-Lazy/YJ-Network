@@ -12,7 +12,7 @@ import java.io.File
 
 internal object RootExtraActions {
     private const val MODULE_ID = "zygisk-next-yj-network-enhance"
-    private const val LEGACY_ID = "zygisk-next-yj-network-enhance"
+    private const val LEGACY_ID = "zygisk-next-singbox-yj-enhance"
     private const val ORIGINAL_ID = "zygisk-next-asterisk-enhance"
     private const val BOOT = "/data/adb/service.d/singbox_yj_start.sh"
     private const val MARKER = "# Managed by SingBox_YJ"

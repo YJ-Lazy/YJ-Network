@@ -5,6 +5,7 @@ See docs/root-backend.md for corresponding source and license notices.
 import hashlib
 import os
 import pathlib
+import runpy
 import subprocess
 import tempfile
 import urllib.request
@@ -29,6 +30,8 @@ HELPERS = ("libasteriskd.so", "libhev-socks5-tunnel-cli.so", "libbpf2socks.so", 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 NDK = pathlib.Path(os.environ["ANDROID_NDK_HOME"])
 BIN = NDK / "toolchains/llvm/prebuilt/linux-x86_64/bin"
+
+build_control = runpy.run_path(str(ROOT / "scripts/build-yj-enhance.py"))["build_control"]
 
 def verify_cli_library(path):
     symbols = subprocess.check_output([str(BIN / "llvm-readelf"), "--dyn-syms", "--wide", str(path)], text=True)
@@ -64,6 +67,7 @@ with tempfile.TemporaryDirectory() as tmp:
         for abi, target in ABIS.items():
             output = ROOT / "app/src/main/jniLibs" / abi
             output.mkdir(parents=True, exist_ok=True)
+            build_control(NDK, abi, output / "libyjcontrol.so")
             for helper in HELPERS:
                 write_elf(output / helper, z.read(f"lib/{abi}/{helper}"))
                 print(f"Staged {abi}/{helper}")

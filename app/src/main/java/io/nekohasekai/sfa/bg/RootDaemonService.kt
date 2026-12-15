@@ -46,6 +46,10 @@ class RootDaemonService : Service() {
     companion object {
         const val EXTRA_MONITOR = "syj_monitor"
         const val EXTRA_BOOT = "syj_boot"
+        @Volatile internal var managing = false
+            private set
+        @Volatile internal var cleanupFailed = false
+            private set
         private val phaseState = MutableStateFlow("")
         val phase = phaseState.asStateFlow()
     }
@@ -80,6 +84,8 @@ class RootDaemonService : Service() {
             stopSelf(startId)
             return START_NOT_STICKY
         }
+        managing = true
+        cleanupFailed = false
         stopRequested.set(false)
         status.value = Status.Starting
         notification.show(getString(R.string.app_name), R.string.status_starting)
@@ -197,6 +203,8 @@ class RootDaemonService : Service() {
                         ?: throw IOException("Root supervisor returned an empty Binder status")
                 }
                 check(!current.isNullOrBlank() && current != "null") { "Root supervisor returned an empty status" }
+                // A verified module shutdown may have completed outside the app.
+                if (current == "exited" || stopRequested.get()) break
                 if (current != last) {
                     withContext(Dispatchers.IO) { RootDiagnostics.record(diagnosticsDir, "phase_" + current) }
                     if (current == "running" || current == "paused" || (current == "stopped" && scheduled)) {
@@ -261,6 +269,7 @@ class RootDaemonService : Service() {
                         runCatching { owned.close() }
                             .onSuccess { RootDiagnostics.record(diagnosticsDir, "supervisor_exited") }
                             .onFailure {
+                                cleanupFailed = true
                                 RootDiagnostics.record(diagnosticsDir, "shutdown_incomplete")
                                 Log.e("RootBackend", "Root cleanup failed", it)
                                 val cleanupError = "Root shutdown incomplete; see Settings > Service > Root diagnostics"
@@ -272,6 +281,7 @@ class RootDaemonService : Service() {
                 withContext(Dispatchers.IO) { runCatching { Settings.dataStore.flush() } }
                 failure?.let { message -> binder.broadcast { it.onServiceAlert(Alert.StartService.ordinal, message) } }
                 phaseState.value = ""
+                managing = false
                 status.value = Status.Stopped
                 stopSelf()
             }

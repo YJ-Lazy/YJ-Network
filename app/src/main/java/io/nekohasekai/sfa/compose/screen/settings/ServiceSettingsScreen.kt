@@ -262,6 +262,7 @@ fun ServiceSettingsScreen(
             )
         }
 
+        RootSessionPanel(serviceStatus)
         RootDiagnosticsPanel()
         RootExtraSettings(rootMode, serviceStatus)
 

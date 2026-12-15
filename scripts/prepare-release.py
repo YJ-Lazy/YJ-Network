@@ -11,7 +11,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parent.parent
 ABIS = ("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
-HELPERS = ("libasteriskd.so", "libsing-box.so", "libhev-socks5-tunnel-cli.so", "libbpf2socks.so", "libbpf-matcher.so", "libsyjrootbox.so")
+HELPERS = ("libyjcontrol.so", "libasteriskd.so", "libsing-box.so", "libhev-socks5-tunnel-cli.so", "libbpf2socks.so", "libbpf-matcher.so", "libsyjrootbox.so")
 CORE_FILES = ("libbox.aar", "libbox-arm64.aar", "libbox-arm.aar", "libbox-amd64.aar", "libbox-386.aar")
 
 def properties(path):
@@ -67,7 +67,11 @@ def collect():
         require(archive.testzip() is None, "Invalid enhancement module")
         prop = dict(line.split("=", 1) for line in archive.read("module.prop").decode().splitlines() if "=" in line)
         require(prop["id"] == "zygisk-next-yj-network-enhance", "Unexpected module ID")
+        for name in ("index.html", "control.js", "style.css"):
+            require(archive.read("webroot/" + name) == (ROOT / "scripts/root-control/webroot" / name).read_bytes(),
+                    "WebUI release mismatch")
         for abi in ABIS:
+            require(archive.read(f"bin/{abi}/yjctl").startswith(b"\x7fELF"), "Missing Root WebUI controller")
             for name in ("libasterisk_enhance.so", "libae_resolver29.so"):
                 require(archive.read(f"lib/{abi}/{name}").startswith(b"\x7fELF"), f"Invalid module library: {abi}/{name}")
     for abi in ("arm64-v8a", "universal"):
@@ -82,7 +86,7 @@ def collect():
         copy(apks[0], f"YJ-Network-v{version}-{abi}.apk",
              signing_label + ("（ARM64）" if abi == "arm64-v8a" else "（全架构）"))
     module_name = f"yj-network-enhance-{prop['version']}.zip"
-    copy(module, module_name, "可选的专属保活和 DNS 增强模块，需 Root 和 Zygisk Next")
+    copy(module, module_name, "可选的 Root 会话控制面板、专属保活和 DNS 增强模块，需 Root 和 Zygisk Next")
     for name in CORE_FILES:
         src = ROOT / "release-core" / name
         with zipfile.ZipFile(src) as aar:

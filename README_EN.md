@@ -253,7 +253,7 @@ See [Subscription Override Design](docs/SUBSCRIPTION_OVERRIDE_DESIGN.md) and [Su
 ## Background operation
 
 - **Settings → App → Hide from Recents** hides the main task. The launcher icon and foreground notification remain available.
-- **Settings → Service → YJ-Network Enhance → YJ-Network keep-alive** is off by default. Stop the service, install or update Enhance to yjn-1.2.0 on a device with Zygisk Next, reboot manually and check module status before enabling it. The module manager action opens this page.
+- **Settings → Service → YJ-Network Enhance → YJ-Network keep-alive** is off by default. Stop the service, install or update Enhance to yjn-1.3.0 on a device with Zygisk Next, reboot manually and check module status before enabling it. The module manager action opens this page.
 - Android can try to restore this app’s last working VPN, proxy or Root service after process reclamation. The app validates the module policy on recovery. A second interruption within 60 seconds of recovery ends the attempt. Scheduled standby resumes in standby. A manual stop or VPN permission revocation clears the session. Boot settings are independent and Android controls restart timing.
 
 ## Debug builds
@@ -262,9 +262,15 @@ The Debug workflow restores the verified, versioned libbox.aar from this reposit
 
 The independent Root CLI core is built with Clash API from pinned AndroidLibBoxLite source and also reused via a checksummed versioned component release; it does not replace the VPN AAR. Core releases are not app update releases. arm64-v8a and universal Debug APKs are uploaded separately without ZIP wrapping. No upstream signing secrets are required.
 
+### Recover a Root session after replacing the APK
+
+The standard in-app installer validates the update, waits for the current service to stop and verifies the supervisor before installing. Stop manually before using an external installer. On the dashboard an existing Root grant allows a session check. You can also use **Settings → Service → Root session recovery** to check and close a previous session without Enhance.
+
+With Enhance yjn-1.3.0, open the manager's KernelSU-compatible WebUI to inspect or close a session independently of the app, including scheduled standby. Starting requires an installed, configured app for Android user 0. The regular module action opens app settings. Unverified ownership blocks control. If the supervisor is gone but routing remains broken, reboot the device.
+
 ## Independent Enhance module releases
 
-YJ-Network Enhance uses ID `zygisk-next-yj-network-enhance` (yjn-1.2.0, versionCode 3). Remove any legacy SingBox YJ Enhance or AsteriskEnhance module using the root manager and reboot before installing the new module. Reboot again after installation. The Android package stays `com.yjlazy.singbox`.
+YJ-Network Enhance uses ID `zygisk-next-yj-network-enhance` (yjn-1.3.0, versionCode 4). Remove any legacy SingBox YJ Enhance or AsteriskEnhance module using the root manager and reboot before installing the new module. Reboot again after installation. The Android package stays `com.yjlazy.singbox`.
 
 The module version and versionCode are defined in scripts/build-yj-enhance.py. CI restores yj-network-enhance.zip from the permanent enhance-<version>-<versionCode> component release and verifies SHA256SUMS, build recipe and module metadata. Only a missing version needs first-time compilation (or recovery of a matching cached ZIP) and publication. Changes to source or build recipe require a version and versionCode bump; published artifacts are never overwritten.
 

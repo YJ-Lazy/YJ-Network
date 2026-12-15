@@ -772,4 +772,16 @@
     <string name="yj_proxy_mode">一般代理</string>
     <string name="yj_network_speed">即時網速</string>
     <string name="yj_traffic_total">累計 %1$s</string>
+    <string name="yj_session_title">Root 工作階段復原</string>
+    <string name="yj_session_hint">更新後 APP 顯示未執行時，可在此檢查舊工作階段。需要 Root 權限。</string>
+    <string name="yj_session_check">檢查狀態</string>
+    <string name="yj_session_wait">正在等待守護程序回應…</string>
+    <string name="yj_session_found">%1$s · %2$s。此工作階段仍由舊守護程序管理。</string>
+    <string name="yj_session_idle">未偵測到執行中的守護程序。</string>
+    <string name="yj_session_closed">守護程序已確認正常關閉。</string>
+    <string name="yj_session_changed">工作階段已變更或歸屬不明，無法確認關閉。請重新檢查。</string>
+    <string name="yj_session_error">無法確認工作階段狀態，請檢查 Root 授權。若網路仍異常，請重新啟動裝置。</string>
+    <string name="yj_session_stop">關閉舊工作階段</string>
+    <string name="yj_session_confirm">確定中斷 %1$s 並結束本次排程待機？設定檔和開機設定將保留。</string>
+    <string name="yj_update_stop_failed">未確認服務已停止，已暫停安裝。請在「設定 → 服務」檢查 Root 工作階段並關閉後重試。</string>
 </resources>

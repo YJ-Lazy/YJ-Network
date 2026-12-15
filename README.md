@@ -253,7 +253,7 @@ YJ-Network 为远程 sing-box 订阅增加了明确的配置覆写流程。每�
 ## 后台运行
 
 - **设置 → 应用 → 隐藏后台卡片** 只隐藏最近任务中的主界面。仍可从桌面或通知返回，不影响服务通知。
-- **设置 → 服务 → YJ-Network Enhance → YJ-Network 专属保活** 默认关闭。停止服务，在已安装 Zygisk Next 的设备上安装或更新 Enhance 至 yjn-1.2.0，手动重启，确认模块状态后打开开关。模块管理器的操作按钮也可打开此页。
+- **设置 → 服务 → YJ-Network Enhance → YJ-Network 专属保活** 默认关闭。停止服务，在已安装 Zygisk Next 的设备上安装或更新 Enhance 至 yjn-1.3.0，手动重启，确认模块状态后打开开关。模块管理器的操作按钮也可打开此页。
 - 开启后，Android 回收进程时可尝试恢复本应用之前成功运行的 VPN、代理或 Root 服务。恢复时会核对模块策略。恢复后 60 秒内再次被回收则停止重试。定时待机恢复为待机。手动停止或撤销 VPN 授权会清除恢复记录。保活不接管开机自启，实际恢复时机由系统决定。
 
 ## Debug 构建
@@ -262,9 +262,16 @@ Debug 工作流会优先从本仓库 Releases 恢复经过验证且版本匹配�
 
 独立 Root CLI 核心基于固定版本的 AndroidLibBoxLite 源码构建，并启用 Clash API；构建产物同样通过带校验和的版本化组件 Release 复用，不会替换 VPN AAR。核心组件 Release 不等同于应用更新 Release。arm64-v8a 和 universal Debug APK 分别上传，不使用 ZIP 再包装。无需上游项目的签名密钥。
 
+### 更新 APP 后找不到 Root 会话
+
+- 使用内置更新时，安装器会先校验 APK，再等待本应用的服务停止。如果无法确认关闭，安装会暂停。通过系统安装器覆盖或卸载时，请先手动停止服务。
+- 首页会在已有 Root 授权时尝试检查旧会话。也可前往 **设置 → 服务 → Root 会话恢复**，点 **检查状态**，核对模式后点 **关闭旧会话**。此操作不依赖增强模块。
+- 在支持 KernelSU WebUI 接口的管理器里打开 **YJ-Network Enhance → WebUI**。开关可关闭本应用的旧会话，包括定时待机。重新开启需要主用户已安装并配置 APP，使用 APP 内保存的 Root 模式。普通模块操作按钮仍打开 APP 设置。
+- 仅支持主用户、协议 v2 的 YJ-Network 守护进程。会话归属不明时无法关闭。如果守护进程已消失、网络仍异常，请重启设备。开关不会删除系统网络规则、修改开机设置或接管其他应用。
+
 ## Enhance 模块独立发布
 
-**旧模块迁移**  新模块使用 ID `zygisk-next-yj-network-enhance`（yjn-1.2.0，versionCode 3）。已安装旧版 SingBox YJ Enhance 或 AsteriskEnhance 时，请先在 Root 管理器中卸载旧模块并重启，再安装新版并重启。应用不会自动卸载其他模块。应用包名保持 `com.yjlazy.singbox`。
+**旧模块迁移**  新模块使用 ID `zygisk-next-yj-network-enhance`（yjn-1.3.0，versionCode 4）。已安装旧版 SingBox YJ Enhance 或 AsteriskEnhance 时，请先在 Root 管理器中卸载旧模块并重启，再安装新版并重启。应用不会自动卸载其他模块。应用包名保持 `com.yjlazy.singbox`。
 
 模块版本和 versionCode 定义在 scripts/build-yj-enhance.py。CI 会从永久组件 Release 恢复 yj-network-enhance.zip，并验证 SHA256SUMS、构建方案和模块元数据。只有缺少对应版本时才需要首次编译（或恢复匹配的缓存 ZIP）并发布。修改源码或构建方案必须提升模块版本和 versionCode；已发布组件不会被覆盖。
 

@@ -6,6 +6,7 @@ source checkout is modified. The upstream wire protocol and resolver algorithms
 are preserved; the root control owner is additionally scoped to YJ-Network.
 """
 import argparse
+import hashlib
 import os
 import pathlib
 import shutil
@@ -14,13 +15,50 @@ import tempfile
 import zipfile
 
 UPSTREAM_COMMIT = "b15d37f7aab4c4f0785a6e2ee407a315c8459cde"
-VERSION = "yjn-1.2.0"
-VERSION_CODE = "3"
+VERSION = "yjn-1.3.0"
+VERSION_CODE = "4"
 MODULE_ID = "zygisk-next-yj-network-enhance"
 LEGACY_ID = "zygisk-next-singbox-yj-enhance"
 APP_ID = "com.yjlazy.singbox"
 ORIGINAL_ID = "zygisk-next-asterisk-enhance"
 ABIS = ("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
+
+CONTROL = pathlib.Path(__file__).resolve().parent / "root-control"
+WEB = ("index.html", "control.js", "style.css")
+# Pin all extra inputs in the builder, whose digest also keys CI's immutable
+# release recipe and cache. Check this even when runpy restores a cached ZIP.
+CONTROL_SHA256 = "3e8b9bf70fbb816ea2daea0dc7137a6151b49bddbe92f2d2489fb3123bfcc1c6"
+def control_digest():
+    digest = hashlib.sha256()
+    for name in ("yjctl.c", *("webroot/" + n for n in WEB)):
+        digest.update(name.encode() + b"\0" + (CONTROL / name).read_bytes() + b"\0")
+    return digest.hexdigest()
+
+if control_digest() != CONTROL_SHA256:
+    raise RuntimeError("Update the control digest and bump the Enhance version before building")
+
+def build_control(ndk, abi, output):
+    target = {"arm64-v8a": "aarch64-linux-android", "armeabi-v7a": "armv7a-linux-androideabi",
+              "x86": "i686-linux-android", "x86_64": "x86_64-linux-android"}[abi]
+    clang = ndk / "toolchains/llvm/prebuilt/linux-x86_64/bin" / f"{target}26-clang"
+    subprocess.run([str(clang), "-std=c11", "-O2", "-fPIE", "-pie", "-Wall", "-Wextra",
+                    "-Werror", "-fstack-protector-strong", "-D_FORTIFY_SOURCE=2",
+                    "-Wl,-z,relro,-z,now,-z,max-page-size=16384,-z,common-page-size=16384",
+                    str(CONTROL / "yjctl.c"), "-o", str(output)], check=True)
+    if not output.read_bytes().startswith(b"\x7fELF"):
+        raise RuntimeError(f"Invalid control helper: {abi}")
+
+def add_control(module):
+    shutil.copytree(CONTROL / "webroot", module / "webroot")
+    replace(module / "customize.sh", 'touch "$MODPATH/skip_mount"', '''mkdir -p "$MODPATH/webroot"
+unzip -oj "$ZIPFILE" "bin/$ABI/yjctl" -d "$MODPATH" >&2
+unzip -oj "$ZIPFILE" webroot/index.html webroot/style.css webroot/control.js -d "$MODPATH/webroot" >&2
+for entry in yjctl webroot/index.html webroot/style.css webroot/control.js; do
+    [ -s "$MODPATH/$entry" ] || abort "Missing YJ-Network control file: $entry"
+done
+touch "$MODPATH/skip_mount"''')
+    replace(module / "customize.sh", 'set_perm "$MODPATH/action.sh" 0 0 0755',
+            'set_perm "$MODPATH/action.sh" 0 0 0755\nset_perm "$MODPATH/yjctl" 0 0 0755')
 
 def replace(path, old, new):
     data = path.read_text()
@@ -66,10 +104,11 @@ def main():
         (module / "module.prop").write_text(
             f"id={MODULE_ID}\nname=YJ-Network Enhance\nversion={VERSION}\nversionCode={VERSION_CODE}\n"
             "author=YJ-Lazy; based on Asterisk4Magisk\n"
-            "description=YJ-Network DNS and optional service recovery. Action opens settings. Requires Zygisk Next, conflicts with AsteriskEnhance.\n",
+            "description=YJ-Network DNS, optional service recovery and Root session WebUI. Action opens settings. Requires Zygisk Next, conflicts with AsteriskEnhance.\n",
             newline="\n",
         )
         add_keepalive(module)
+        add_control(module)
         # Only one module can own the resolver. Never disable or remove another
         # module automatically. The user must remove the original and reboot.
         replace(module / "customize.sh", "before AsteriskEnhance", "before YJ-Network Enhance")
@@ -150,6 +189,9 @@ bool ae_authorize_control_owner(int connection) {''')
             z.writestr("SOURCE.txt", "Based on https://github.com/Asterisk4Magisk/AsteriskEnhance/tree/"
                        + UPSTREAM_COMMIT + "\nYJ-Network source and build patch: https://github.com/YJ-Lazy/YJ-Network\n")
             for abi in ABIS:
+                helper = pathlib.Path(tmp) / ("yjctl-" + abi)
+                build_control(args.ndk.resolve(), abi, helper)
+                z.write(helper, f"bin/{abi}/yjctl")
                 for name in ("libasterisk_enhance.so", "libae_resolver29.so", "runtime-identity.prop"):
                     path = native_out / abi / name
                     if name.endswith(".so") and not path.read_bytes().startswith(b"\x7fELF"):
@@ -158,6 +200,9 @@ bool ae_authorize_control_owner(int connection) {''')
         with zipfile.ZipFile(output) as z:
             if z.read("keepalive.prop") != (module / "keepalive.prop").read_bytes() or not z.read("action.sh"):
                 raise RuntimeError("Missing service recovery files")
+            for name in WEB:
+                if z.read("webroot/" + name) != (CONTROL / "webroot" / name).read_bytes():
+                    raise RuntimeError("Unexpected WebUI contents")
             if z.testzip() is not None:
                 raise RuntimeError("Generated module ZIP is invalid")
         print(f"Built {output} ({VERSION})")
