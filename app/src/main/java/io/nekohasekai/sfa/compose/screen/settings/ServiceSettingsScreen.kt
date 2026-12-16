@@ -58,6 +58,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import io.nekohasekai.sfa.R
+import io.nekohasekai.sfa.compose.screen.routing.NetworkEntry
 import io.nekohasekai.sfa.bg.ServiceConnection
 import io.nekohasekai.sfa.compose.base.UiEvent
 import io.nekohasekai.sfa.compose.base.rememberApplyServiceChangeNotifier
@@ -262,6 +263,7 @@ fun ServiceSettingsScreen(
             )
         }
 
+        NetworkEntry(navController)
         RootSessionPanel(serviceStatus)
         RootDiagnosticsPanel()
         RootExtraSettings(rootMode, serviceStatus)

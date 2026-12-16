@@ -3,6 +3,7 @@ package io.nekohasekai.sfa.database
 import androidx.room.Room
 import io.nekohasekai.sfa.Application
 import io.nekohasekai.sfa.bg.UpdateProfileWork
+import io.nekohasekai.sfa.routing.RouteStore
 import io.nekohasekai.sfa.constant.Path
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.GlobalScope
@@ -77,7 +78,7 @@ object ProfileManager {
 
     suspend fun delete(profile: Profile): Int {
         try {
-            return instance.profileDao().delete(profile)
+            return instance.profileDao().delete(profile).also { if (it > 0) RouteStore.remove(Application.application, profile.id) }
         } finally {
             onProfilesChanged()
         }
@@ -85,7 +86,9 @@ object ProfileManager {
 
     suspend fun delete(profiles: List<Profile>): Int {
         try {
-            return instance.profileDao().delete(profiles)
+            return instance.profileDao().delete(profiles).also { count ->
+                if (count > 0) profiles.forEach { RouteStore.remove(Application.application, it.id) }
+            }
         } finally {
             onProfilesChanged()
         }

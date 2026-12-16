@@ -6,6 +6,16 @@ YJ-Network is an independently maintained Android client built around the sing-b
 
 YJ-Network retains SFA's configuration management, profiles, subscriptions, proxy groups and Android VPN service, while adding an independent Root runtime and a subscription override engine. The goal is to extend the existing client without replacing its original VPN path or changing the native sing-box configuration format.
 
+## Development builds · Network routing
+
+Open **Tools → Network routing** or **Settings → Service → Network routing**. Save per-profile rules while stopped. Root and VPN have independent settings. Routing is opt-in and changes only the runtime copy.
+
+- Root TUN, TProxy and eBPF support app and user assignments, hotspot IPv4 sources, preferred and backup links, and optional cellular requests. Android VPN uses package and network conditions. Secondary Wi-Fi and simultaneous SIM data require device support.
+- Compare planned routes with live core connections, inspect per-link DNS manually and review interface or system UID usage. Link changes can restart the Root session and interrupt traffic. Reject rules only cover matching captured traffic.
+- The app and Enhance 1.4.0 WebUI can check and repair verified residual TUN or TProxy rules from this boot. Reboot if ownership cannot be verified and network issues persist.
+
+Inspired by [MultiRoute](https://github.com/Linoleic/MultiRoute). These features do not require LSPosed. See [routing and validation notes](docs/network-routing.md).
+
 ## 1. Architecture overview
 
 ### Relationship with upstream SFA
@@ -278,7 +288,7 @@ With Enhance yjn-1.3.0, open the manager's KernelSU-compatible WebUI to inspect 
 
 ## Independent Enhance module releases
 
-YJ-Network Enhance uses ID `zygisk-next-yj-network-enhance` (yjn-1.3.0, versionCode 4). Remove any legacy SingBox YJ Enhance or AsteriskEnhance module using the root manager and reboot before installing the new module. Reboot again after installation. The Android package stays `com.yjlazy.singbox`.
+YJ-Network Enhance uses ID `zygisk-next-yj-network-enhance` (yjn-1.4.0, versionCode 5). Remove any legacy SingBox YJ Enhance or AsteriskEnhance module using the root manager and reboot before installing the new module. Reboot again after installation. The Android package stays `com.yjlazy.singbox`.
 
 The module version and versionCode are defined in scripts/build-yj-enhance.py. CI restores yj-network-enhance.zip from the permanent enhance-<version>-<versionCode> component release and verifies SHA256SUMS, build recipe and module metadata. Only a missing version needs first-time compilation (or recovery of a matching cached ZIP) and publication. Changes to source or build recipe require a version and versionCode bump; published artifacts are never overwritten.
 

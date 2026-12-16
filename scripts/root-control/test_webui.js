@@ -20,7 +20,9 @@ function manager(initial, unsupported=false) {
   const bridge = {exec(command, _, key){
     calls.push(command);
     let code=0, result='';
-    if (command.endsWith(' status')) result = model.current;
+    if (command.includes('guard.sh audit ')) result=model.audit||'empty 0 0 0 0 0 0 0 none';
+    else if (command.includes('guard.sh clean ')) { result='cleaned'; model.audit=null; }
+    else if (command.endsWith(' status')) result = model.current;
     else if (command.endsWith(' stop '+token)) {
       if (model.current === running) { result = 'closed'; model.current='idle'; }
       else { code=3; result='changed'; }
@@ -60,6 +62,19 @@ function manager(initial, unsupported=false) {
     assert.equal(b.fields.panel.dataset.state,'error');
     assert.ok(b.calls.length<=1);
   }
+  const check=manager('idle');
+  await tick();
+  check.audit='residue 0 0 0 2 1 1 1 ' + 'd'.repeat(64);
+  check.fields.check.click(); await tick();
+  assert.equal(check.fields.repair.disabled,false);
+  check.fields.repair.click(); check.fields.cancel.click();
+  assert.equal(check.calls.filter(x=>x.includes('guard.sh clean')).length,0);
+  check.fields.repair.click(); check.fields.accept.click(); await tick();
+  assert.equal(check.fields.repair.disabled,true);
+  assert.equal(check.calls.filter(x=>x.includes('guard.sh clean')).length,1);
+  check.audit='residue 0 0 0 2 1 1 1 ;unexpected';
+  check.fields.check.click(); await tick();
+  assert.equal(check.fields.repair.disabled,true);
   const standby=manager(running.replace('running','stopped'));
   await tick();
   assert.equal(standby.fields.phase.textContent,'定时待机');

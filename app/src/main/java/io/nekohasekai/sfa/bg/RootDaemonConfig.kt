@@ -7,6 +7,9 @@ import android.os.Process
 import io.nekohasekai.sfa.constant.ServiceMode
 import io.nekohasekai.sfa.database.RemoteServer
 import io.nekohasekai.sfa.database.Settings
+import io.nekohasekai.sfa.routing.Environment
+import io.nekohasekai.sfa.routing.RouteBook
+import io.nekohasekai.sfa.routing.RuntimeRules
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -14,7 +17,7 @@ import java.net.ServerSocket
 import java.security.SecureRandom
 
 internal object RootDaemonConfig {
-    data class Prepared(val daemonConfig: File, val target: RemoteServer, val mode: String)
+    data class Prepared(val daemonConfig: File, val target: RemoteServer, val mode: String, val outputs: Map<String, String>)
     private const val INTERFACE = "syj0"
     private fun obj(vararg entries: Pair<String, Any?>): JSONObject = JSONObject().apply {
         entries.forEach { (key, value) -> put(key, value ?: JSONObject.NULL) }
@@ -34,7 +37,7 @@ internal object RootDaemonConfig {
         error("No available local control port")
     }
 
-    fun prepare(context: Context, mode: String, content: String): Prepared {
+    fun prepare(context: Context, mode: String, content: String, book: RouteBook, env: Environment): Prepared {
         val wireMode = ServiceMode.daemonMode(mode)
         val shared = Settings.rootHotspotInterfaces.split(Regex("[,\\s]+")).filter { it.isNotBlank() }.distinct()
         require(shared.all { it.matches(Regex("[A-Za-z0-9_.-]{1,15}")) && it != "lo" }) {
@@ -192,6 +195,7 @@ internal object RootDaemonConfig {
                 "action" to "hijack-dns")) + rules))
             root.put("route", route)
         }
+        val outputs = RuntimeRules.root(context, root, mode, tag, shared, book, env)
         val coreConfig = File(dir, "config.json")
         val coreContent = root.toString()
         writePrivate(coreConfig, coreContent)
@@ -249,7 +253,7 @@ internal object RootDaemonConfig {
                 "coreDnsGeneration" to generation) else null, "runtimeEventReceiver" to null)
         val daemonConfig = File(dir, "asteriskd.json")
         writePrivate(daemonConfig, daemon.toString())
-        return Prepared(daemonConfig, RemoteServer(name = "Local Root", url = "127.0.0.1:$apiPort", secret = secret), wireMode)
+        return Prepared(daemonConfig, RemoteServer(name = "Local Root", url = "127.0.0.1:$apiPort", secret = secret), wireMode, outputs)
     }
 
     private fun writePrivate(file: File, content: String) {

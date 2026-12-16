@@ -22,3 +22,6 @@ section[data-state=active]{background:var(--fill)}
 #confirm{border:1px solid var(--edge)}.actions{margin-top:18px}.actions button{flex:1}#cancel{background:var(--bg)}
 #settings{width:100%;text-align:left;font-weight:600}#settings small{margin-top:5px}#settings span+span{font-size:32px;font-weight:400}
 footer{padding:6px 6px 12px}
+
+#summary{white-space:pre-line;font-variant-numeric:tabular-nums}#audit button{background:var(--bg);padding:0 14px}
+#check{color:var(--teal)}#repair,#notice{color:var(--warn)}#notice:empty{display:none}

@@ -29,6 +29,12 @@
   <p id="detail"></p>
   <div class="actions"><button id="cancel">取消</button><button id="accept">确定</button></div>
 </div>
+<section id="audit">
+  <div class="top"><strong>网络规则核验</strong><button id="check">检查</button></div>
+  <p id="summary" role="status">读取本机核心、TUN、TProxy、DNS 及双栈规则。仅在确认归属且已停止后允许清理。</p>
+  <div class="actions"><button id="repair" disabled>清理残留</button><button id="copy" disabled>复制诊断</button></div>
+  <p id="notice" aria-live="polite"></p>
+</section>
 <button id="settings"><span>打开 APP 服务设置<small>模式、定时和保活</small></span><span aria-hidden="true">›</span></button>
 <footer>更新 APP 前先关闭服务。更新后如果 APP 显示未运行，可在这里检查旧会话并关闭。此开关不控制系统 VPN。</footer>
 </main>

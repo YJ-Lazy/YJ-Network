@@ -6,6 +6,17 @@ YJ-Network 是一个基于 sing-box 内核、以官方 sing-box-for-android（SF
 
 YJ-Network 保留 SFA 原有的配置管理、配置文件、订阅、代理组和 Android VPN 服务，在此基础上增加独立 Root 运行后端与订阅覆写引擎。项目的核心目标是扩展原有客户端能力，而不是替换原有 VPN 运行路径，也不改变 sing-box 原生配置格式。
 
+## 开发版 · 网络分流与诊断
+
+在 **工具 → 网络分流与诊断** 或 **设置 → 服务 → 网络分流与诊断** 打开。停止服务后选择应用或热点地址、场景、出站和可选备用链路，开启分流并保存。配置按订阅及 Root / VPN 分开，默认关闭，只在启动时生成运行副本。已有分应用黑白名单决定哪些流量进入核心。
+
+- **分流** 支持默认、指定 Wi-Fi 名称、Wi-Fi、仅移动数据、双 Wi-Fi 等场景。Root TUN、TProxy、eBPF 支持按 Android 用户区分应用、指定网卡、请求蜂窝网络、选择 SIM 订阅 ID，以及按热点来源 IPv4 选择出口。VPN 使用包名和核心原生网络条件。SOCKS 桥接模式无法保留原始应用身份。
+- **拓扑** 对照应用规则与核心报告的活动出站，显示各网络、预期绑定网卡和网卡总速率。双 Wi-Fi、双卡并发取决于设备与系统，保持移动网络可能产生流量费用。实体网卡的单连接出口仍需实测。
+- **统计** 可选记录 Root 服务运行时的网卡流量，保留 30 天。授权系统使用情况访问后可查看按 UID 汇总的 Wi-Fi 与蜂窝用量。两种口径分开计算。
+- **诊断** 手动按网络解析 example.com，查看 DNS、IPv6 和 Root 规则。Enhance 1.4.0 的独立 WebUI 也能检查、复制摘要和确认清理。只有同一次开机、空白基线、已核实会话、停机后完整指纹仍匹配的 TUN / TProxy 残留才可清理。旧版本无记录或归属不明时不执行清理。
+
+链路切换可能重启 Root 会话并中断现有连接。离线阻断仅对已接管并命中该规则的连接生效，无法保证切换期间全局断网。详见 [模式差异与验证步骤](docs/network-routing.md)。功能设计参考 [MultiRoute](https://github.com/Linoleic/MultiRoute)，分流功能不需要 LSPosed。
+
 ## 1. 整体架构
 
 ### 与原版 SFA 的关系
@@ -275,11 +286,11 @@ Debug 工作流会优先从本仓库 Releases 恢复经过验证且版本匹配�
 - 使用内置更新时，安装器会先校验 APK，再等待本应用的服务停止。如果无法确认关闭，安装会暂停。通过系统安装器覆盖或卸载时，请先手动停止服务。
 - 首页会在已有 Root 授权时尝试检查旧会话。也可前往 **设置 → 服务 → Root 会话恢复**，点 **检查状态**，核对模式后点 **关闭旧会话**。此操作不依赖增强模块。
 - 在支持 KernelSU WebUI 接口的管理器里打开 **YJ-Network Enhance → WebUI**。开关可关闭本应用的旧会话，包括定时待机。重新开启需要主用户已安装并配置 APP，使用 APP 内保存的 Root 模式。普通模块操作按钮仍打开 APP 设置。
-- 仅支持主用户、协议 v2 的 YJ-Network 守护进程。会话归属不明时无法关闭。如果守护进程已消失、网络仍异常，请重启设备。开关不会删除系统网络规则、修改开机设置或接管其他应用。
+- 仅支持主用户、协议 v2 的 YJ-Network 守护进程。会话归属不明时无法关闭。守护进程已消失时可用独立的规则核验功能。没有可信记录、规则变化或清理后仍异常时重启设备。服务开关与手动规则修复相互独立。
 
 ## Enhance 模块独立发布
 
-**旧模块迁移**  新模块使用 ID `zygisk-next-yj-network-enhance`（yjn-1.3.0，versionCode 4）。已安装旧版 SingBox YJ Enhance 或 AsteriskEnhance 时，请先在 Root 管理器中卸载旧模块并重启，再安装新版并重启。应用不会自动卸载其他模块。应用包名保持 `com.yjlazy.singbox`。
+**旧模块迁移**  新模块使用 ID `zygisk-next-yj-network-enhance`（yjn-1.4.0，versionCode 5）。已安装旧版 SingBox YJ Enhance 或 AsteriskEnhance 时，请先在 Root 管理器中卸载旧模块并重启，再安装新版并重启。应用不会自动卸载其他模块。应用包名保持 `com.yjlazy.singbox`。
 
 模块版本和 versionCode 定义在 scripts/build-yj-enhance.py。CI 会从永久组件 Release 恢复 yj-network-enhance.zip，并验证 SHA256SUMS、构建方案和模块元数据。只有缺少对应版本时才需要首次编译（或恢复匹配的缓存 ZIP）并发布。修改源码或构建方案必须提升模块版本和 versionCode；已发布组件不会被覆盖。
 

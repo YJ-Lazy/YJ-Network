@@ -32,6 +32,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.nekohasekai.sfa.R
 import io.nekohasekai.sfa.bg.RootClient
+import io.nekohasekai.sfa.bg.RouteGuard
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -53,7 +54,9 @@ internal fun RootDiagnosticsPanel() {
         failed = false
         scope.launch {
             try {
-                report = withContext(Dispatchers.IO) { RootClient.bindService().rootDiagnostics }
+                val logs = withContext(Dispatchers.IO) { RootClient.bindService().rootDiagnostics }
+                val audit = RouteGuard.audit(context)
+                report = listOfNotNull(audit?.summary(), logs).joinToString("\n")
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {

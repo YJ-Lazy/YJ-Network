@@ -36,6 +36,7 @@ import io.nekohasekai.sfa.database.ProfileManager
 import io.nekohasekai.sfa.database.Settings
 import io.nekohasekai.sfa.ktx.hasPermission
 import io.nekohasekai.sfa.vendor.Vendor
+import io.nekohasekai.sfa.routing.RuntimeRules
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
@@ -177,7 +178,7 @@ class BoxService(
             Log.i(TAG, "Starting core with " + service.javaClass.simpleName)
             try {
                 commandServer.startOrReloadService(
-                    content,
+                    RuntimeRules.vpn(service, selectedProfileId, content),
                     OverrideOptions().apply {
                         autoRedirect = Settings.autoRedirect
                         if (Vendor.isPerAppProxyAvailable() && Settings.perAppProxyEnabled) {
@@ -282,7 +283,7 @@ class BoxService(
         withContext(Dispatchers.Main.immediate) { localNetworkChecks.disconnected(this@BoxService) }
         try {
             commandServer.startOrReloadService(
-                content,
+                RuntimeRules.vpn(service, selectedProfileId, content),
                 OverrideOptions().apply {
                     autoRedirect = Settings.autoRedirect
                     if (Vendor.isPerAppProxyAvailable() && Settings.perAppProxyEnabled) {

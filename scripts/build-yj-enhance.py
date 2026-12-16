@@ -15,8 +15,8 @@ import tempfile
 import zipfile
 
 UPSTREAM_COMMIT = "b15d37f7aab4c4f0785a6e2ee407a315c8459cde"
-VERSION = "yjn-1.3.0"
-VERSION_CODE = "4"
+VERSION = "yjn-1.4.0"
+VERSION_CODE = "5"
 MODULE_ID = "zygisk-next-yj-network-enhance"
 LEGACY_ID = "zygisk-next-singbox-yj-enhance"
 APP_ID = "com.yjlazy.singbox"
@@ -24,14 +24,16 @@ ORIGINAL_ID = "zygisk-next-asterisk-enhance"
 ABIS = ("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
 
 CONTROL = pathlib.Path(__file__).resolve().parent / "root-control"
+GUARD = CONTROL.parents[1] / "app/src/main/assets/yj-route-guard.sh"
 WEB = ("index.html", "control.js", "style.css")
 # Pin all extra inputs in the builder, whose digest also keys CI's immutable
 # release recipe and cache. Check this even when runpy restores a cached ZIP.
-CONTROL_SHA256 = "3e8b9bf70fbb816ea2daea0dc7137a6151b49bddbe92f2d2489fb3123bfcc1c6"
+CONTROL_SHA256 = "2e284bf8f3030357efe05cbb4df1d99bc6e13a34cc22dad693a93a4cefc27c3b"
 def control_digest():
     digest = hashlib.sha256()
     for name in ("yjctl.c", *("webroot/" + n for n in WEB)):
         digest.update(name.encode() + b"\0" + (CONTROL / name).read_bytes() + b"\0")
+    digest.update(b"yj-route-guard.sh\0" + GUARD.read_bytes() + b"\0")
     return digest.hexdigest()
 
 if control_digest() != CONTROL_SHA256:
@@ -49,11 +51,12 @@ def build_control(ndk, abi, output):
         raise RuntimeError(f"Invalid control helper: {abi}")
 
 def add_control(module):
+    shutil.copyfile(GUARD, module / GUARD.name)
     shutil.copytree(CONTROL / "webroot", module / "webroot")
     replace(module / "customize.sh", 'touch "$MODPATH/skip_mount"', '''mkdir -p "$MODPATH/webroot"
-unzip -oj "$ZIPFILE" "bin/$ABI/yjctl" -d "$MODPATH" >&2
+unzip -oj "$ZIPFILE" "bin/$ABI/yjctl" yj-route-guard.sh -d "$MODPATH" >&2
 unzip -oj "$ZIPFILE" webroot/index.html webroot/style.css webroot/control.js -d "$MODPATH/webroot" >&2
-for entry in yjctl webroot/index.html webroot/style.css webroot/control.js; do
+for entry in yjctl yj-route-guard.sh webroot/index.html webroot/style.css webroot/control.js; do
     [ -s "$MODPATH/$entry" ] || abort "Missing YJ-Network control file: $entry"
 done
 touch "$MODPATH/skip_mount"''')
@@ -200,6 +203,7 @@ bool ae_authorize_control_owner(int connection) {''')
         with zipfile.ZipFile(output) as z:
             if z.read("keepalive.prop") != (module / "keepalive.prop").read_bytes() or not z.read("action.sh"):
                 raise RuntimeError("Missing service recovery files")
+            assert z.read(GUARD.name) == GUARD.read_bytes()
             for name in WEB:
                 if z.read("webroot/" + name) != (CONTROL / "webroot" / name).read_bytes():
                     raise RuntimeError("Unexpected WebUI contents")
