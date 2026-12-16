@@ -58,6 +58,8 @@ fun DashboardScreen(
     rootStandby: Boolean = false,
     onOpenGroups: () -> Unit = {},
     onOpenConnections: () -> Unit = {},
+    onOpenNetworkQuality: (String) -> Unit = {},
+    onOpenStun: (String) -> Unit = {},
     onOpenNewProfile: (NewProfileArgs) -> Unit = {},
     viewModel: DashboardViewModel = viewModel(),
 ) {
@@ -199,6 +201,8 @@ fun DashboardScreen(
                             },
                             onGroups = onOpenGroups,
                             onConnections = onOpenConnections,
+                            onOpenNetworkQuality = onOpenNetworkQuality,
+                            onOpenStun = onOpenStun,
                         )
                     }
                 }

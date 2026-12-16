@@ -449,6 +449,20 @@
     <!-- Tools -->
     <string name="title_tools">工具</string>
     <string name="title_network">網路</string>
+    <string name="yj_auto_check">自動檢測網路</string>
+    <string name="yj_auto_check_hint">連線成功 20 秒後及切換節點時，檢測閒置延遲與 STUN。使用行動網路時也會消耗流量。</string>
+    <string name="yj_quality_good">品質 優</string>
+    <string name="yj_quality_fair">品質 中</string>
+    <string name="yj_quality_poor">品質 差</string>
+    <string name="yj_check_idle">未檢測</string>
+    <string name="yj_check_countdown">%1$d 秒後檢測</string>
+    <string name="yj_check_running">檢測中</string>
+    <string name="yj_check_failed">失敗</string>
+    <string name="yj_check_timeout">逾時</string>
+    <string name="yj_check_again">立即檢測</string>
+    <string name="yj_check_details">網路檢測詳情</string>
+    <string name="yj_check_hint">品質依閒置延遲估算。100 ms 以內為優，超過 250 ms 為差，其餘為中。外部位址是 STUN 伺服器看到的 UDP 出口。</string>
+    <string name="yj_full_quality">完整網路品質測試</string>
     <string name="network_quality">網路品質</string>
     <string name="network_quality_url">URL</string>
     <string name="network_quality_serial">序列</string>

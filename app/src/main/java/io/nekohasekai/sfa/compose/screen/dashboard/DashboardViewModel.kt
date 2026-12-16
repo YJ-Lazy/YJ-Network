@@ -7,6 +7,7 @@ import io.nekohasekai.libbox.StatusMessage
 import io.nekohasekai.sfa.Application
 import io.nekohasekai.sfa.R
 import io.nekohasekai.sfa.bg.BoxService
+import io.nekohasekai.sfa.bg.localNetworkChecks
 import io.nekohasekai.sfa.compose.base.BaseViewModel
 import io.nekohasekai.sfa.compose.base.UiEvent
 import io.nekohasekai.sfa.constant.Status
@@ -696,6 +697,9 @@ class DashboardViewModel :
 
     override fun updateGroups(newGroups: MutableList<OutboundGroup>) {
         viewModelScope.launch(Dispatchers.Main) {
+            if (!CommandTarget.isRemote && _serviceStatus.value == Status.Started) {
+                localNetworkChecks.groupsChanged(newGroups.associate { it.tag to it.selected })
+            }
             val hasGroups = newGroups.isNotEmpty()
             updateState {
                 copy(hasGroups = hasGroups, groupsCount = newGroups.size)

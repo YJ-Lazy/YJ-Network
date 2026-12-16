@@ -2,6 +2,7 @@ package io.nekohasekai.sfa.compose.screen.dashboard.groups
 
 import androidx.lifecycle.viewModelScope
 import io.nekohasekai.libbox.OutboundGroup
+import io.nekohasekai.sfa.bg.localNetworkChecks
 import io.nekohasekai.sfa.compose.base.BaseViewModel
 import io.nekohasekai.sfa.compose.base.ScreenEvent
 import io.nekohasekai.sfa.compose.model.Group
@@ -173,6 +174,7 @@ class GroupsViewModel(private val sharedCommandClient: CommandClient? = null) :
             return
         }
 
+        val checks = if (CommandTarget.isRemote) null else localNetworkChecks.session
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 // Select the new outbound immediately
@@ -180,6 +182,9 @@ class GroupsViewModel(private val sharedCommandClient: CommandClient? = null) :
 
                 // Update local state and show snackbar
                 withContext(Dispatchers.Main) {
+                    if (checks != null && !CommandTarget.isRemote) {
+                        localNetworkChecks.selected(checks, groupTag, itemTag)
+                    }
                     updateState {
                         copy(
                             groups =

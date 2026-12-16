@@ -29,6 +29,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,6 +44,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import io.nekohasekai.sfa.R
+import io.nekohasekai.sfa.bg.localNetworkChecks
+import io.nekohasekai.sfa.bg.valueOrNull
 import io.nekohasekai.sfa.compose.component.UptimeText
 import io.nekohasekai.sfa.compose.theme.LocalStatusColors
 import io.nekohasekai.sfa.constant.ServiceMode
@@ -72,9 +75,14 @@ internal fun ServiceOverviewCard(
     onChooseProfile: () -> Unit,
     onGroups: () -> Unit,
     onConnections: () -> Unit,
+    onOpenNetworkQuality: (String) -> Unit,
+    onOpenStun: (String) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     val active = status == Status.Started && !standby
+    val snapshot by localNetworkChecks.state.collectAsState()
+    val checks = snapshot?.takeIf { active }
+    val host = checks?.stun?.valueOrNull?.host
     val busy = status == Status.Starting || status == Status.Stopping
     val needsProfile = status == Status.Stopped && state.selectedProfileId == -1L
     val accent by animateColorAsState(if (active) colors.primary else colors.secondary, label = "Service tint")
@@ -141,10 +149,20 @@ internal fun ServiceOverviewCard(
                         }
                     }
                     Spacer(Modifier.height(10.dp))
+                    if (host != null) {
+                        Text(
+                            host,
+                            style = if (':' in host) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Spacer(Modifier.height(3.dp))
+                    }
                     Text(
                         state.selectedProfileName ?: stringResource(if (state.profiles.isEmpty()) R.string.no_profiles else R.string.not_selected),
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold,
+                        style = if (host == null) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleSmall,
+                        fontWeight = if (host == null) FontWeight.Bold else FontWeight.Medium,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -181,6 +199,9 @@ internal fun ServiceOverviewCard(
                         Icon(icon, stringResource(description), Modifier.size(36.dp))
                     }
                 }
+            }
+            if (checks != null) {
+                NetworkCheckSummary(checks, localNetworkChecks::refresh, onOpenNetworkQuality, onOpenStun)
             }
             if (active) {
                 Row(

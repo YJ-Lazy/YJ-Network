@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DragHandle
@@ -59,11 +60,14 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import io.nekohasekai.sfa.R
+import io.nekohasekai.sfa.bg.localNetworkChecks
 import io.nekohasekai.sfa.compat.animateItemCompat
+import io.nekohasekai.sfa.database.Settings
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -192,6 +196,7 @@ fun DashboardSettingsBottomSheet(
                 }
             }
 
+            var autoCheck by remember { mutableStateOf(Settings.dashboardAutoCheck) }
             // Instruction text
             Text(
                 text = stringResource(R.string.drag_handle_to_reorder),
@@ -213,6 +218,29 @@ fun DashboardSettingsBottomSheet(
                 contentPadding = PaddingValues(horizontal = 24.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                item(key = "network-auto-check") {
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                            .toggleable(value = autoCheck, role = Role.Switch) {
+                                autoCheck = it
+                                Settings.dashboardAutoCheck = it
+                                localNetworkChecks.setAutomatic(it)
+                            }
+                            .padding(vertical = 8.dp, horizontal = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(stringResource(R.string.yj_auto_check), style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                stringResource(R.string.yj_auto_check_hint),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(checked = autoCheck, onCheckedChange = null)
+                    }
+                }
                 itemsIndexed(
                     items = reorderedList,
                     key = { _, item -> item },

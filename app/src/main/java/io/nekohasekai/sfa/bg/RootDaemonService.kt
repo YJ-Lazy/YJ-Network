@@ -148,6 +148,7 @@ class RootDaemonService : Service() {
         if (status.value == Status.Stopped || status.value == Status.Stopping) return
         keepAlive.stop()
         stopRequested.set(true)
+        localNetworkChecks.disconnected(this)
         status.value = Status.Stopping
         // Do not cancel an in-flight Binder start: keep the returned session
         // and perform the supervisor's normal owned-resource cleanup.
@@ -206,6 +207,7 @@ class RootDaemonService : Service() {
                 // A verified module shutdown may have completed outside the app.
                 if (current == "exited" || stopRequested.get()) break
                 if (current != last) {
+                    if (current != "running") localNetworkChecks.disconnected(this)
                     withContext(Dispatchers.IO) { RootDiagnostics.record(diagnosticsDir, "phase_" + current) }
                     if (current == "running" || current == "paused" || (current == "stopped" && scheduled)) {
                         if (current == "running") {
@@ -229,7 +231,10 @@ class RootDaemonService : Service() {
                         runCatching { notification.close() }
                         notification.show(getString(R.string.app_name) + " · " + prepared.mode.uppercase(),
                             if (current == "running") R.string.status_started else R.string.yj_schedule_standby)
-                        if (current == "running") notification.start()
+                        if (current == "running" && !stopRequested.get()) {
+                            localNetworkChecks.connected(this, LibboxNetworkProbes(prepared.target), Settings.dashboardAutoCheck)
+                            notification.start()
+                        }
                         observedResident = true
                         transitionSince = android.os.SystemClock.elapsedRealtime()
                     } else {
@@ -253,6 +258,7 @@ class RootDaemonService : Service() {
                 Log.e("RootBackend", "Root service error", e)
             }
         } finally {
+            localNetworkChecks.disconnected(this)
             withContext(NonCancellable) {
                 keepAlive.stop()
                 status.value = Status.Stopping
@@ -289,6 +295,7 @@ class RootDaemonService : Service() {
     }
 
     override fun onDestroy() {
+        localNetworkChecks.disconnected(this)
         stopRequested.set(true)
         if (registered) runCatching { unregisterReceiver(receiver) }
         // The worker's non-cancellable finally owns shutdown; leave it alive

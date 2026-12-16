@@ -250,6 +250,14 @@ The override engine currently accepts **native sing-box JSON**. Direct Clash YAM
 
 See [Subscription Override Design](docs/SUBSCRIPTION_OVERRIDE_DESIGN.md) and [Subscription Script v1 format](docs/subscription-script-v1.md) for implementation details.
 
+## Dashboard network checks
+
+The dashboard checks the default outbound once, 20 seconds after the local VPN, proxy or Root core is ready. A successful node switch replaces any pending check and tests the selected outbound. Rapid switches are combined into one check of the last selection. Stopping the service or entering Root standby cancels the checks and clears their results.
+
+- Tap the quality or STUN badge to inspect the outbound, idle latency, UDP endpoint, NAT mapping and filtering. The UDP address may differ from the TCP exit seen by a browser. The latency result remains available if UDP fails.
+- The rating estimates quality from idle latency. Up to 100 ms is good, over 250 ms is poor, and the rest is fair. The app requests cancellation as soon as the core reports idle latency. Open the full quality test in the details sheet to measure bandwidth and responsiveness under load.
+- Automatic checks use the default sing-box network quality and STUN servers and consume data, including on metered connections. They are enabled by default. Disable them in the dashboard editor and use the refresh button to check manually.
+
 ## Background operation
 
 - **Settings → App → Hide from Recents** hides the main task. The launcher icon and foreground notification remain available.

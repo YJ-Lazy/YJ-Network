@@ -89,6 +89,11 @@ private val slideOutToLeft: AnimatedContentTransitionScope<*>.() -> androidx.com
     slideOutOfContainer(AnimatedContentTransitionScope.SlideDirection.Left, animationSpec = tween(300))
 }
 
+private fun NavHostController.openNetworkTool(route: String, outbound: String) {
+    navigate(route)
+    currentBackStackEntry?.savedStateHandle?.set("selected_outbound", outbound)
+}
+
 @Composable
 fun NavHost(
     navController: NavHostController,
@@ -123,6 +128,8 @@ fun NavHost(
                 rootStandby = rootStandby,
                 onOpenGroups = onDashboardGroups,
                 onOpenConnections = onDashboardConnections,
+                onOpenNetworkQuality = { navController.openNetworkTool("tools/network_quality", it) },
+                onOpenStun = { navController.openNetworkTool("tools/stun_test", it) },
                 onOpenNewProfile = onOpenNewProfile,
                 viewModel = dashboardViewModel ?: viewModel(),
             )

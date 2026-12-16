@@ -95,6 +95,13 @@ class BoxService(
     private val idleModeUpdates = Channel<Boolean>(Channel.UNLIMITED)
 
     init {
+        status.observeForever { state ->
+            if (state == Status.Started) {
+                localNetworkChecks.connected(this, LibboxNetworkProbes(), Settings.dashboardAutoCheck)
+            } else {
+                localNetworkChecks.disconnected(this)
+            }
+        }
         idleModeScope.launch {
             for (idle in idleModeUpdates) {
                 if (idle) {
@@ -272,6 +279,7 @@ class BoxService(
             return
         }
         lastProfileName = profile.name
+        withContext(Dispatchers.Main.immediate) { localNetworkChecks.disconnected(this@BoxService) }
         try {
             commandServer.startOrReloadService(
                 content,
@@ -302,6 +310,11 @@ class BoxService(
             if (!service.hasPermission(wifiPermission)) {
                 stopAndAlert(Alert.RequestLocationPermission)
                 return
+            }
+        }
+        withContext(Dispatchers.Main.immediate) {
+            if (active.get() === this@BoxService && status.value == Status.Started && !stopRequested.get()) {
+                localNetworkChecks.connected(this@BoxService, LibboxNetworkProbes(), Settings.dashboardAutoCheck)
             }
         }
     }
@@ -482,6 +495,7 @@ class BoxService(
     internal fun onBind(): IBinder = binder
 
     internal fun onDestroy() {
+        localNetworkChecks.disconnected(this)
         active.compareAndSet(this@BoxService, null)
         startupWatchdog?.cancel()
         idleModeUpdates.cancel()

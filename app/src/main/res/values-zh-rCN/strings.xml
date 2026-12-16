@@ -451,6 +451,20 @@
     <!-- Tools -->
     <string name="title_tools">工具</string>
     <string name="title_network">网络</string>
+    <string name="yj_auto_check">自动检测网络</string>
+    <string name="yj_auto_check_hint">连接成功 20 秒后和切换节点时，检测空闲延迟和 STUN。使用移动网络时也会消耗流量。</string>
+    <string name="yj_quality_good">质量 优</string>
+    <string name="yj_quality_fair">质量 中</string>
+    <string name="yj_quality_poor">质量 差</string>
+    <string name="yj_check_idle">未检测</string>
+    <string name="yj_check_countdown">%1$d 秒后检测</string>
+    <string name="yj_check_running">检测中</string>
+    <string name="yj_check_failed">失败</string>
+    <string name="yj_check_timeout">超时</string>
+    <string name="yj_check_again">立即检测</string>
+    <string name="yj_check_details">网络检测详情</string>
+    <string name="yj_check_hint">质量按空闲延迟估算。100 ms 以内为优，超过 250 ms 为差，其余为中。外部地址是 STUN 服务器看到的 UDP 出口。</string>
+    <string name="yj_full_quality">完整网络质量测试</string>
     <string name="network_quality">网络质量</string>
     <string name="network_quality_url">URL</string>
     <string name="network_quality_serial">串行</string>

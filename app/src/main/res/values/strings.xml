@@ -457,6 +457,20 @@
     <!-- Tools -->
     <string name="title_tools">Tools</string>
     <string name="title_network">Network</string>
+    <string name="yj_auto_check">Automatic network checks</string>
+    <string name="yj_auto_check_hint">Check idle latency and STUN 20 seconds after connecting and again when switching nodes. Uses data on metered networks too.</string>
+    <string name="yj_quality_good">Good</string>
+    <string name="yj_quality_fair">Fair</string>
+    <string name="yj_quality_poor">Poor</string>
+    <string name="yj_check_idle">Idle</string>
+    <string name="yj_check_countdown">In %1$d s</string>
+    <string name="yj_check_running">Testing…</string>
+    <string name="yj_check_failed">Failed</string>
+    <string name="yj_check_timeout">Timed out</string>
+    <string name="yj_check_again">Test now</string>
+    <string name="yj_check_details">Network details</string>
+    <string name="yj_check_hint">The rating uses idle latency only. Good is up to 100 ms, fair is up to 250 ms and poor is above 250 ms. The address is the UDP endpoint seen by the STUN server.</string>
+    <string name="yj_full_quality">Full quality test</string>
     <string name="network_quality">Network Quality</string>
     <string name="network_quality_url">URL</string>
     <string name="network_quality_serial">Serial</string>
