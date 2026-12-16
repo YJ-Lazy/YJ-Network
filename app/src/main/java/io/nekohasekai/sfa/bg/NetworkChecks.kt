@@ -128,7 +128,7 @@ internal class NetworkChecks(private val scope: CoroutineScope, private val now:
         }
         val item = groups[group]?.takeIf { it.isNotBlank() } ?: return
         val seen = mutableSetOf<String>()
-        var tag = group
+        var tag: String = group
         while (seen.add(tag)) {
             val next = groups[tag] ?: break
             if (!previous[tag].isNullOrBlank() && previous[tag] != next && next.isNotBlank()) {
