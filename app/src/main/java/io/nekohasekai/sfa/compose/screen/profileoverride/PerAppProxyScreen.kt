@@ -1,5 +1,6 @@
 package io.nekohasekai.sfa.compose.screen.profileoverride
 
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.os.BadParcelableException
@@ -1294,13 +1295,7 @@ object PerAppProxyScanner {
     }
 
     suspend fun scanAllChinaApps(): Set<String> = withContext(Dispatchers.Default) {
-        val packageManagerFlags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            PackageManager.MATCH_UNINSTALLED_PACKAGES
-        } else {
-            @Suppress("DEPRECATION")
-            PackageManager.GET_UNINSTALLED_PACKAGES
-        }
-        val installedPackages = PackageQueryManager.getInstalledPackages(packageManagerFlags)
+        val installedPackages = PackageQueryManager.getInstalledPackages(0)
         val chinaApps = mutableSetOf<String>()
         installedPackages.map { packageInfo ->
             async {
@@ -1315,6 +1310,8 @@ object PerAppProxyScanner {
     }
 
     fun scanChinaPackage(packageInfo: PackageInfo): Boolean {
+        val appInfo = packageInfo.applicationInfo ?: return false
+        if (appInfo.flags and ApplicationInfo.FLAG_INSTALLED == 0) return false
         val packageName = packageInfo.packageName
         if (packageName == Application.application.packageName) return false
         skipPrefixList.forEach {
@@ -1326,7 +1323,6 @@ object PerAppProxyScanner {
             return true
         }
         try {
-            val appInfo = packageInfo.applicationInfo ?: return false
             val componentFlags = PackageManager.GET_ACTIVITIES or PackageManager.GET_SERVICES or
                 PackageManager.GET_RECEIVERS or PackageManager.GET_PROVIDERS
             val archivePath = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&

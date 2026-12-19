@@ -782,6 +782,10 @@
     <string name="yj_run_mode">Run mode</string>
     <string name="yj_auto_mode">Automatic / VPN</string>
     <string name="yj_root_tun">Root TUN</string>
+    <string name="yj_root_package_query_error">Could not verify installed apps for this user. Check Root access and app list permissions for YJ-Network, then retry.</string>
+    <string name="yj_root_whitelist_empty">No eligible apps in the allowlist. Select apps in Settings → Profile Override → Per-app Proxy → Manage.</string>
+    <string name="yj_root_route_app_unavailable">Routing target %1$s is unavailable or protected. Select the app again or disable its rule in Network routing.</string>
+    <string name="yj_root_stale_apps">Skipped %1$d apps not installed for this user. Your saved app list is unchanged.</string>
     <string name="yj_root_tun_description">Enable only while stopped. Requires root and a TUN profile with auto_route. Does not require LSPosed. Current-user app traffic only.</string>
     <string name="yj_root_tproxy">Root TPROXY</string>
     <string name="yj_root_tun2socks">Root TUN2SOCKS</string>

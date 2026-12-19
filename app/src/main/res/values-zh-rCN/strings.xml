@@ -753,6 +753,10 @@
     <string name="yj_run_mode">运行模式</string>
     <string name="yj_auto_mode">自动 / VPN</string>
     <string name="yj_root_tun">Root TUN</string>
+    <string name="yj_root_package_query_error">无法核实当前用户的已安装应用。请检查 YJ-Network 的 Root 授权和应用列表访问权限后重试。</string>
+    <string name="yj_root_whitelist_empty">白名单中没有可用的应用。请在「设置 → 配置覆盖 → 分应用代理 → 管理」中重新选择。</string>
+    <string name="yj_root_route_app_unavailable">分流目标 %1$s 不可用或受保护。请在「网络分流与诊断」中重新选择应用或停用该规则。</string>
+    <string name="yj_root_stale_apps">本次跳过了 %1$d 个当前用户未安装的应用，原分应用名单已保留。</string>
     <string name="yj_root_tun_description">停止服务后切换。需要 Root 权限及启用 auto_route 的 TUN 配置，无需 LSPosed。当前仅接管本用户应用流量。</string>
     <string name="yj_root_tproxy">Root TPROXY</string>
     <string name="yj_root_tun2socks">Root TUN2SOCKS</string>

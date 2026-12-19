@@ -11,6 +11,7 @@ import android.os.Binder
 import android.os.Build
 import android.os.IBinder
 import android.util.Log
+import android.widget.Toast
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.MutableLiveData
 import io.nekohasekai.libbox.Libbox
@@ -165,6 +166,7 @@ class RootDaemonService : Service() {
         var session: IRootDaemonSession? = null
         var diagnosticsDir: File? = null
         var targetSet = false
+        var lastSkippedApps = 0
         var failure: String? = null
         var links: LinkMonitor? = null
         var environment = Environment()
@@ -245,6 +247,13 @@ class RootDaemonService : Service() {
                                     RouteGuard.record(this@RootDaemonService, prepared.daemonConfig)
                                 }
                                 watcher.activated(environment, prepared.outputs)
+                                if (prepared.skippedApps > 0 && prepared.skippedApps != lastSkippedApps && !boot) {
+                                    runCatching {
+                                        Toast.makeText(this@RootDaemonService,
+                                            getString(R.string.yj_root_stale_apps, prepared.skippedApps), Toast.LENGTH_LONG).show()
+                                    }
+                                }
+                                lastSkippedApps = prepared.skippedApps
                                 CommandTarget.setRootServer(prepared.target)
                                 targetSet = true
                                 stage = "read Root supervisor status"

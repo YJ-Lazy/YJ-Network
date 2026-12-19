@@ -15,6 +15,8 @@ import android.os.Process
 import android.os.SystemClock
 import android.util.AtomicFile
 import com.topjohnwu.superuser.Shell
+import io.nekohasekai.sfa.R
+import io.nekohasekai.sfa.bg.RootAppUids
 import io.nekohasekai.sfa.constant.ServiceMode
 import io.nekohasekai.sfa.database.Settings
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -159,9 +161,10 @@ internal object RuntimeRules {
         }
     }
 
-    fun root(
+    suspend fun root(
         context: Context, config: JSONObject, mode: String, inbound: String,
         shared: List<String>, book: RouteBook, env: Environment,
+        apps: RootAppUids = RootAppUids.forContext(context),
     ): Map<String, String> {
         if (!book.enabled || book.entries.none { it.enabled }) return emptyMap()
         require(mode in setOf(ServiceMode.ROOT_TUN, ServiceMode.ROOT_TPROXY, ServiceMode.ROOT_EBPF)) {
@@ -177,10 +180,13 @@ internal object RuntimeRules {
                 require(shared.isNotEmpty()) { "Select hotspot interfaces before configuring clients" }
             } else {
                 val user = requireNotNull(rule.user)
-                val uid = if (user == 0) context.packageManager.getApplicationInfo(rule.name, 0).uid
+                // Explicit rules can be deny rules. Never silently remove them.
+                val uid = if (user == 0) apps.resolve(rule.name)
                 else secondary.getOrPut(user) { Channels.secondaryApps(user) }[rule.target]
                 require(uid != null && uid / 100000 == user && uid % 100000 >= 10000 &&
-                    uid != Process.myUid() && rule.name != context.packageName) { "Unavailable or protected app: " + rule.target }
+                    uid != Process.myUid() && rule.name != context.packageName) {
+                    context.getString(R.string.yj_root_route_app_unavailable, rule.target)
+                }
                 uids[rule.target] = uid
             }
         }

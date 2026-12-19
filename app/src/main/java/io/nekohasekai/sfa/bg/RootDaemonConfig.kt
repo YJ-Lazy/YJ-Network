@@ -22,6 +22,7 @@ internal object RootDaemonConfig {
         val target: RemoteServer,
         val mode: String,
         val outputs: Map<String, String>,
+        val skippedApps: Int = 0,
     ) {
         // Only call for a never-published candidate or after confirmed shutdown.
         // Repeated handovers should not retain a private subscription on every switch.
@@ -54,7 +55,7 @@ internal object RootDaemonConfig {
         error("No available local control port")
     }
 
-    fun prepare(context: Context, mode: String, content: String, book: RouteBook, env: Environment): Prepared {
+    suspend fun prepare(context: Context, mode: String, content: String, book: RouteBook, env: Environment): Prepared {
         val wireMode = ServiceMode.daemonMode(mode)
         val shared = Settings.rootHotspotInterfaces.split(Regex("[,\\s]+")).filter { it.isNotBlank() }.distinct()
         require(shared.all { it.matches(Regex("[A-Za-z0-9_.-]{1,15}")) && it != "lo" }) {
@@ -110,17 +111,16 @@ internal object RootDaemonConfig {
         val addresses = original?.optJSONArray("address").strings()
         val ipv6 = original == null || addresses.any { ':' in it }
         val uid = Process.myUid()
-        val uids = if (Settings.perAppProxyEnabled) Settings.getEffectivePerAppProxyList().map { name ->
-            context.packageManager.getApplicationInfo(name, 0).uid
-        }.distinct().sorted() else emptyList()
+        val apps = RootAppUids.forContext(context)
         val appPolicy = when {
             !Settings.perAppProxyEnabled -> "global"
             Settings.getEffectivePerAppProxyMode() == Settings.PER_APP_PROXY_INCLUDE -> "whitelist"
             else -> "blacklist"
         }
-        val included = if (appPolicy == "whitelist") uids.filter { it != uid && it != 0 } else emptyList()
+        val uids = if (appPolicy == "global") emptyList() else
+            apps.capture(Settings.getEffectivePerAppProxyList(), whitelist = appPolicy == "whitelist")
+        val included = if (appPolicy == "whitelist") uids else emptyList()
         val excluded = (listOf(uid) + if (appPolicy == "blacklist") uids else emptyList()).distinct()
-        require(appPolicy != "whitelist" || included.isNotEmpty()) { "Root whitelist has no eligible applications" }
         // Profile package policies are native Android VPN-specific. Refuse to
         // silently weaken them when replacing the transport.
         require(listOf("include_package", "exclude_package").all { key ->
@@ -212,7 +212,9 @@ internal object RootDaemonConfig {
                 "action" to "hijack-dns")) + rules))
             root.put("route", route)
         }
-        val outputs = RuntimeRules.root(context, root, mode, tag, shared, book, env)
+        val outputs = RuntimeRules.root(context, root, mode, tag, shared, book, env, apps)
+        if (apps.recovered) RootDiagnostics.record(dir, "app_uid_recovered")
+        if (apps.missingCount > 0) RootDiagnostics.record(dir, "stale_app_skipped")
         val coreConfig = File(dir, "config.json")
         val coreContent = root.toString()
         writePrivate(coreConfig, coreContent)
@@ -270,7 +272,8 @@ internal object RootDaemonConfig {
                 "coreDnsGeneration" to generation) else null, "runtimeEventReceiver" to null)
         val daemonConfig = File(dir, "asteriskd.json")
         writePrivate(daemonConfig, daemon.toString())
-        return Prepared(daemonConfig, RemoteServer(name = "Local Root", url = "127.0.0.1:$apiPort", secret = secret), wireMode, outputs)
+        return Prepared(daemonConfig, RemoteServer(name = "Local Root", url = "127.0.0.1:$apiPort", secret = secret),
+            wireMode, outputs, apps.missingCount)
     }
 
     private fun writePrivate(file: File, content: String) {

@@ -24,7 +24,8 @@ internal object RootDiagnostics {
     private val levels = setOf("debug", "info", "warning", "error")
     private val events = setOf("starting", "running", "stopping", "stopped", "child-output", "state-loaded",
         "state-saved", "state-invalid", "network-changed", "capability-adjusted", "io-error", "diagnostic")
-    private val appEvents = setOf("prepared", "supervisor_start", "core_api_wait", "core_api_ready",
+    private val appEvents = setOf("app_uid_recovered", "stale_app_skipped",
+        "prepared", "supervisor_start", "core_api_wait", "core_api_ready",
         "stop_requested", "shutdown_begin", "supervisor_exited", "shutdown_incomplete", "service_failed") +
         phases.map { "phase_" + it }
     private val patterns = linkedMapOf(
