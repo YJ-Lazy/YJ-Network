@@ -232,7 +232,7 @@ internal class RouteCompiler(private val config: JSONObject) {
         val insert = if (book.preferAssignments) {
             val prefix = old.take(fallback)
             prefix.indexOfLast { it.optString("action") !in setOf("", "route") ||
-                it.has("ip_is_private") || it.has("protocol") && it.opt("protocol").toString().contains("dns") } + 1
+                it.has("ip_is_private") || it.opt("protocol")?.toString()?.contains("dns") == true } + 1
         } else fallback
         val combined = JSONArray()
         (old.take(insert) + emitted + old.drop(insert)).forEach { combined.put(it) }

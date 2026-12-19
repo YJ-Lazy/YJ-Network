@@ -74,11 +74,13 @@ internal fun Topology(t: Labels, env: Environment, book: RouteBook, status: Stat
     val configured by LinkMonitor.applied.collectAsState()
     val tags by LinkMonitor.outputs.collectAsState()
     val requestError by LinkMonitor.requestError.collectAsState()
-    val running = status == Status.Started && RootDaemonService.managing
+    val phase by RootDaemonService.phase.collectAsState()
+    val running = status == Status.Started && RootDaemonService.managing && phase == "running"
+    val watching = status == Status.Started && (!RootDaemonService.managing || running)
     val planned = if (running) configured else RoutePolicy.decide(book, env)
-    LaunchedEffect(status) { vm.updateServiceStatus(status) }
+    LaunchedEffect(watching) { vm.updateServiceStatus(if (watching) Status.Started else Status.Stopped) }
     DisposableEffect(vm) { vm.setVisible(true); onDispose { vm.setVisible(false) } }
-    val sessions = live.allConnections.filter { it.isActive }
+    val sessions = live.allConnections.filter { watching && it.isActive }
     val grouped = sessions.groupBy(::source)
     val keys = (planned.map { it.rule.target } + grouped.keys).distinct()
     var selected by remember { mutableStateOf<String?>(null) }
@@ -286,6 +288,9 @@ internal fun Diagnostics(t: Labels, env: Environment, stopped: Boolean) {
     var audit by remember { mutableStateOf<RouteGuard.Audit?>(null) }
     var busy by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf<String?>(null) }
+    var confirmRefresh by remember { mutableStateOf(false) }
+    val phase by RootDaemonService.phase.collectAsState()
+    val refreshError by LinkMonitor.refreshError.collectAsState()
     var note by remember { mutableStateOf("") }
     var probing by remember { mutableStateOf("") }
     val answers = remember(env.links) { mutableStateMapOf<String, String>() }
@@ -305,7 +310,7 @@ internal fun Diagnostics(t: Labels, env: Environment, stopped: Boolean) {
             } finally { busy = false }
         }
     }
-    LaunchedEffect(stopped) { confirm = null; audit = null; note = "" }
+    LaunchedEffect(stopped, phase) { confirm = null; confirmRefresh = false; audit = null; note = "" }
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
         if (Build.VERSION.SDK_INT >= 26) item {
             Panel(t("Root 规则核验", "Root rule verification")) {
@@ -332,6 +337,14 @@ internal fun Diagnostics(t: Labels, env: Environment, stopped: Boolean) {
                     OutlinedButton(enabled = !busy, onClick = { inspect() }) { Text(t("检查", "Check")) }
                     Button(enabled = stopped && !busy && audit?.receipt != null,
                         onClick = { confirm = audit?.receipt }) { Text(t("清理残留", "Repair")) }
+                }
+                if (refreshError) Text(t("新规则未能生成，已保留原会话。请检查出站、应用或网络后重试。",
+                    "Could not prepare the new rules. The previous session was kept. Check the outbound, app or network and retry."),
+                    color = MaterialTheme.colorScheme.error)
+                if (phase == "running" && RootDaemonService.managing) {
+                    TextButton(enabled = !busy, onClick = { confirmRefresh = true }) {
+                        Text(t("重新应用当前规则", "Reapply current rules"))
+                    }
                 }
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 if (note.isNotEmpty()) Hint(note)
@@ -361,6 +374,17 @@ internal fun Diagnostics(t: Labels, env: Environment, stopped: Boolean) {
             }
         }
     }
+    if (confirmRefresh) AlertDialog(onDismissRequest = { confirmRefresh = false },
+        title = { Text(t("重新应用当前规则？", "Reapply current rules?")) },
+        text = { Text(t("将按当前网络重新计算规则并重启本次 Root 会话。现有连接会中断。", "This restarts the active Root session with the current link policy and interrupts connections.")) },
+        confirmButton = {
+            TextButton(onClick = {
+                confirmRefresh = false
+                note = if (RootDaemonService.requestRuleRefresh()) t("已请求重新应用。", "Refresh requested.")
+                    else t("会话已变更，请重新检查。", "Session changed. Check again.")
+            }) { Text(t("重新应用", "Reapply")) }
+        },
+        dismissButton = { TextButton(onClick = { confirmRefresh = false }) { Text(t("取消", "Cancel")) } })
     confirm?.let { receipt ->
         AlertDialog(onDismissRequest = { confirm = null },
             title = { Text(t("确认清理残留？", "Repair verified rules?")) },

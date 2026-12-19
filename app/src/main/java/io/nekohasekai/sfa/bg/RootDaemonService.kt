@@ -55,6 +55,9 @@ class RootDaemonService : Service() {
             private set
         private val phaseState = MutableStateFlow("")
         val phase = phaseState.asStateFlow()
+        private val reapply = AtomicBoolean(false)
+        fun requestRuleRefresh(): Boolean = managing && phaseState.value == "running" &&
+            reapply.compareAndSet(false, true)
     }
     private val status = MutableLiveData(Status.Stopped)
     private val keepAlive = ServiceKeepAlive(this)
@@ -89,6 +92,7 @@ class RootDaemonService : Service() {
         }
         managing = true
         cleanupFailed = false
+        reapply.set(false)
         stopRequested.set(false)
         status.value = Status.Starting
         notification.show(getString(R.string.app_name), R.string.status_starting)
@@ -167,6 +171,7 @@ class RootDaemonService : Service() {
         var original = ""
         var mode = ""
         var profileId = -1L
+        var rejectedEnvironment: Environment? = null
         var stage = "prepare configuration"
         try {
             var prepared = withContext(Dispatchers.IO) {
@@ -224,7 +229,10 @@ class RootDaemonService : Service() {
                 // A verified module shutdown may have completed outside the app.
                 if (current == "exited" || stopRequested.get()) break
                 if (current != last) {
-                    if (current != "running") localNetworkChecks.disconnected(this)
+                    if (current != "running") {
+                        reapply.set(false)
+                        localNetworkChecks.disconnected(this)
+                    }
                     withContext(Dispatchers.IO) { RootDiagnostics.record(diagnosticsDir, "phase_" + current) }
                     if (current == "running" || current == "paused" || (current == "stopped" && scheduled)) {
                         if (current == "running") {
@@ -272,32 +280,61 @@ class RootDaemonService : Service() {
                     check(android.os.SystemClock.elapsedRealtime() - transitionSince < 65_000) { "Root transition timed out: $current" }
                 }
                 if (current == "running" && targetSet && !stopRequested.get()) {
-                    val next = withContext(Dispatchers.IO) { watcher.next() }
-                    if (next != null && profileId == Settings.selectedProfile && mode == Settings.serviceMode) {
+                    val refresh = reapply.getAndSet(false)
+                    val next = withContext(Dispatchers.IO) { watcher.next(refresh) }
+                    if (next != null && (refresh || next != rejectedEnvironment) &&
+                        profileId == Settings.selectedProfile && mode == Settings.serviceMode) {
                         // Build a fresh private copy before touching the live session. Never
                         // run two supervisors or turn scheduled standby into a manual start.
                         stage = "re-evaluate network routes"
-                        val candidate = withContext(Dispatchers.IO) {
-                            RootDaemonConfig.prepare(this@RootDaemonService, mode, original, watcher.book, next)
+                        val candidate = try {
+                            withContext(Dispatchers.IO) {
+                                RootDaemonConfig.prepare(this@RootDaemonService, mode, original, watcher.book, next)
+                            }
+                        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                            // Invalid candidates (e.g. a removed app) must not tear down
+                            // a working session. Retry on a new link or manual request.
+                            rejectedEnvironment = next
+                            LinkMonitor.refreshError.value = true
+                            stage = "read Root supervisor status"
+                            delay(750)
+                            continue
                         }
-                        if (stopRequested.get()) break
-                        if (withContext(Dispatchers.IO) { active.status } != "running") continue
-                        if (stopRequested.get()) break
+                        rejectedEnvironment = null
+                        if (stopRequested.get() || withContext(Dispatchers.IO) { active.status } != "running" ||
+                            stopRequested.get() || profileId != Settings.selectedProfile || mode != Settings.serviceMode) {
+                            withContext(Dispatchers.IO) { candidate.discardRuntimeCopy() }
+                            if (stopRequested.get()) break
+                            continue
+                        }
                         localNetworkChecks.disconnected(this)
                         phaseState.value = "starting"
+                        reapply.set(false)
                         status.value = Status.Starting
                         runCatching { notification.close() }
                         notification.show(getString(R.string.app_name), R.string.status_starting)
                         withContext(Dispatchers.IO) {
                             CommandTarget.setRootServer(null)
-                            try { active.close() } catch (error: Exception) {
+                            try {
+                                active.close()
+                                prepared.discardRuntimeCopy()
+                                check(RouteGuard.audit(this@RootDaemonService)?.state != "residue") {
+                                    "Previous session left verified rules. See Network routing > Diagnostics."
+                                }
+                            } catch (error: Exception) {
+                                candidate.discardRuntimeCopy()
                                 cleanupFailed = true
                                 throw error
                             }
                         }
                         session = null
                         targetSet = false
-                        if (stopRequested.get()) break
+                        if (stopRequested.get()) {
+                            withContext(Dispatchers.IO) { candidate.discardRuntimeCopy() }
+                            break
+                        }
                         environment = next
                         prepared = candidate
                         diagnosticsDir = candidate.daemonConfig.parentFile
@@ -306,7 +343,10 @@ class RootDaemonService : Service() {
                                 Application.connectivity.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
                             }) { "Stop other VPN services before starting Root mode" }
                             RouteGuard.begin(this@RootDaemonService, candidate.daemonConfig)
-                            if (stopRequested.get()) return@withContext null
+                            if (stopRequested.get()) {
+                                candidate.discardRuntimeCopy()
+                                return@withContext null
+                            }
                             RootClient.bindService().startRootBackend(candidate.daemonConfig.absolutePath, owner, false)
                         }
                         if (stopRequested.get()) break

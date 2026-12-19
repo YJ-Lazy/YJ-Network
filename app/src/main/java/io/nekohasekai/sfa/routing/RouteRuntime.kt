@@ -205,6 +205,7 @@ internal class LinkMonitor(private val context: Context, val book: RouteBook) : 
         val outputs = MutableStateFlow<Map<String, String>>(emptyMap())
         val applied = MutableStateFlow<List<Decision>>(emptyList())
         val requestError = MutableStateFlow(false)
+        val refreshError = MutableStateFlow(false)
         val network = MutableStateFlow<Environment?>(null)
     }
 
@@ -247,6 +248,7 @@ internal class LinkMonitor(private val context: Context, val book: RouteBook) : 
         .also { network.value = it }
 
     fun activated(env: Environment, tags: Map<String, String>) {
+        refreshError.value = false
         outputs.value = tags
         applied.value = RoutePolicy.decide(book, env)
         lastApply = SystemClock.elapsedRealtime()
@@ -254,7 +256,9 @@ internal class LinkMonitor(private val context: Context, val book: RouteBook) : 
     }
 
     /** Ignore duplicate Android events. Give a route handover time to settle before restarting. */
-    fun next(): Environment? {
+    fun next(force: Boolean = false): Environment? {
+        if (force) return if (callbacks.isEmpty()) Environment() else runCatching { snapshot() }
+            .onFailure { refreshError.value = true }.getOrNull()
         if (callbacks.isEmpty()) return null
         val now = SystemClock.elapsedRealtime()
         if (book.trackInterfaces && now - lastSample >= 60_000L) {
@@ -266,8 +270,9 @@ internal class LinkMonitor(private val context: Context, val book: RouteBook) : 
         if ((changed < 0 && now - lastCheck < 15000) || now - lastApply < 5000) return null
         lastCheck = now
         changedAt.compareAndSet(changed, -1L)
-        val current = snapshot()
-        return current.takeIf { dynamic && RoutePolicy.decide(book, current) != applied.value }
+        val current = runCatching { snapshot() }.getOrNull() ?: return null
+        if (!dynamic || RoutePolicy.decide(book, current) == applied.value) return null
+        return current
     }
 
     override fun close() {
@@ -275,6 +280,7 @@ internal class LinkMonitor(private val context: Context, val book: RouteBook) : 
         callbacks.clear()
         if (book.trackInterfaces) runCatching { TrafficHistory.sample(context, end = true) }
         network.value = null
+        refreshError.value = false
         requestError.value = false
         applied.value = emptyList()
         outputs.value = emptyMap()

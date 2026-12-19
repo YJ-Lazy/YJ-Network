@@ -2,6 +2,9 @@
 package io.nekohasekai.sfa.routing
 
 import io.nekohasekai.sfa.bg.RouteGuard
+import io.nekohasekai.sfa.bg.RootDaemonConfig
+import io.nekohasekai.sfa.database.RemoteServer
+import java.nio.file.Files
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
@@ -109,6 +112,38 @@ class RoutingPolicyTest {
         assertEquals("192.168.44.10/32", rule.getString("source_ip_cidr"))
         for (bad in listOf("1.2.3.4", "::", "172.32.1.1", "10.1.2.3/8", "192.168.1.999", "10.0.1.01"))
             assertFalse(RoutePolicy.validHost(bad))
+    }
+
+    @Test fun discardingCandidateKeepsDiagnosticsAndUnrelatedFiles() {
+        val root = Files.createTempDirectory("route-copy").toFile().canonicalFile
+        try {
+            val dir = root.resolve("syj-root/session-44faf765-4e67-4549-9e1a-507571bfc032")
+            assertTrue(dir.mkdirs())
+            val daemon = dir.resolve("asteriskd.json").apply { writeText("{}") }
+            val runtime = dir.resolve("config.json").apply { writeText("{}") }
+            val logs = dir.resolve("app-diagnostics.log").apply { writeText("prepared") }
+            val stored = root.resolve("config.json").apply { writeText("original") }
+            val prepared = RootDaemonConfig.Prepared(daemon, RemoteServer(), "tun", emptyMap())
+            prepared.copy(daemonConfig = root.resolve("asteriskd.json")).discardRuntimeCopy()
+            prepared.copy(daemonConfig = logs).discardRuntimeCopy()
+            assertTrue(daemon.isFile && runtime.isFile)
+            prepared.discardRuntimeCopy()
+            assertFalse(daemon.exists() || runtime.exists())
+            assertEquals("prepared", logs.readText())
+            assertEquals("original", stored.readText())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test fun priorityStillHonorsDnsAndProtectedRules() {
+        val config = profile()
+        val rules = config.rules()
+        rules.put(2, JSONObject().put("protocol", "dns").put("outbound", "a"))
+        RouteCompiler(config).install(policy(base).copy(preferAssignments = true), home, true, "capture", mapOf(app to 10134))
+        assertEquals("dns", config.rules().getJSONObject(2).getString("protocol"))
+        assertEquals(10134, config.rules().getJSONObject(3).getInt("user_id"))
+        assertEquals("b", config.rules().getJSONObject(4).getString("outbound"))
     }
 
     @Test fun receiptRequiresUnambiguousIdleState() {

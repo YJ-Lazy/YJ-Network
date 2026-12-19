@@ -17,7 +17,24 @@ import java.net.ServerSocket
 import java.security.SecureRandom
 
 internal object RootDaemonConfig {
-    data class Prepared(val daemonConfig: File, val target: RemoteServer, val mode: String, val outputs: Map<String, String>)
+    data class Prepared(
+        val daemonConfig: File,
+        val target: RemoteServer,
+        val mode: String,
+        val outputs: Map<String, String>,
+    ) {
+        // Only call for a never-published candidate or after confirmed shutdown.
+        // Repeated handovers should not retain a private subscription on every switch.
+        fun discardRuntimeCopy() {
+            runCatching {
+                val dir = daemonConfig.parentFile ?: return
+                if (dir.canonicalFile != dir.absoluteFile || !dir.name.matches(Regex("session-[a-f0-9-]{36}")) ||
+                    dir.parentFile?.name != "syj-root" || daemonConfig.name != "asteriskd.json") return
+                File(dir, "config.json").delete()
+                daemonConfig.delete()
+            }
+        }
+    }
     private const val INTERFACE = "syj0"
     private fun obj(vararg entries: Pair<String, Any?>): JSONObject = JSONObject().apply {
         entries.forEach { (key, value) -> put(key, value ?: JSONObject.NULL) }
