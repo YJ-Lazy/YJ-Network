@@ -271,7 +271,7 @@ The dashboard checks the default outbound once, 20 seconds after the local VPN, 
 ## Background operation
 
 - **Settings → App → Hide from Recents** hides the main task. The launcher icon and foreground notification remain available.
-- **Settings → Service → YJ-Network Enhance → YJ-Network keep-alive** is off by default. Stop the service, install or update Enhance to yjn-1.3.0 on a device with Zygisk Next, reboot manually and check module status before enabling it. The module manager action opens this page.
+- **Settings → Service → YJ-Network Enhance → YJ-Network keep-alive** is off by default. Stop the service, install or update Enhance to yjn-1.5.0 on a device with Zygisk Next, reboot manually and check module status before enabling it. The module manager action opens this page.
 - Android can try to restore this app’s last working VPN, proxy or Root service after process reclamation. The app validates the module policy on recovery. A second interruption within 60 seconds of recovery ends the attempt. Scheduled standby resumes in standby. A manual stop or VPN permission revocation clears the session. Boot settings are independent and Android controls restart timing.
 
 ## Debug builds
@@ -284,11 +284,19 @@ The independent Root CLI core is built with Clash API from pinned AndroidLibBoxL
 
 The standard in-app installer validates the update, waits for the current service to stop and verifies the supervisor before installing. Stop manually before using an external installer. On the dashboard an existing Root grant allows a session check. You can also use **Settings → Service → Root session recovery** to check and close a previous session without Enhance.
 
-With Enhance yjn-1.3.0, open the manager's KernelSU-compatible WebUI to inspect or close a session independently of the app, including scheduled standby. Starting requires an installed, configured app for Android user 0. The regular module action opens app settings. Unverified ownership blocks control. If the supervisor is gone but routing remains broken, reboot the device.
+With Enhance yjn-1.3.0 or later, open the manager's KernelSU-compatible WebUI to inspect or close a session independently of the app, including scheduled standby. Starting requires an installed, configured app for Android user 0. The regular module action opens app settings. Unverified ownership blocks control. If the supervisor is gone but routing remains broken, reboot the device.
+
+### Live statistics in the module manager
+
+Install a matching app and Enhance yjn-1.5.0 or later, reboot after installing the module, then start the service in the app.
+
+- **Module card** shows the mode, elapsed time, traffic used and current upload and download rates. The summary updates about every eight seconds while the screen is on. Refresh or reopen the module list if the manager caches it.
+- **WebUI** opens from the module card's `<>` button. The visible page refreshes every second and also shows transfer totals by direction, connection counts and core memory. Updates pause during confirmations. VPN and proxy services are read-only here.
+- **Scope** covers this local sing-box core session. Sampling pauses with the screen off and works independently of dynamic notifications. A missing or stale sample displays a dash. An older app or a detached Root session may still support control without live counters.
 
 ## Independent Enhance module releases
 
-YJ-Network Enhance uses ID `zygisk-next-yj-network-enhance` (yjn-1.4.0, versionCode 5). Remove any legacy SingBox YJ Enhance or AsteriskEnhance module using the root manager and reboot before installing the new module. Reboot again after installation. The Android package stays `com.yjlazy.singbox`.
+YJ-Network Enhance uses ID `zygisk-next-yj-network-enhance` (yjn-1.5.0, versionCode 6). Remove any legacy SingBox YJ Enhance or AsteriskEnhance module using the root manager and reboot before installing the new module. Reboot again after installation. The Android package stays `com.yjlazy.singbox`.
 
 The module version and versionCode are defined in scripts/build-yj-enhance.py. CI restores yj-network-enhance.zip from the permanent enhance-<version>-<versionCode> component release and verifies SHA256SUMS, build recipe and module metadata. Only a missing version needs first-time compilation (or recovery of a matching cached ZIP) and publication. Changes to source or build recipe require a version and versionCode bump; published artifacts are never overwritten.
 

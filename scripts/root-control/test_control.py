@@ -55,6 +55,17 @@ static int channel(void) {
                          ('cred.uid != 0', 'cred.uid != getuid()')):
             assert old in source
             source = source.replace(old, new)
+        meter = (BASE / 'meter.h').read_text()
+        meter = meter[:meter.index('static int meter_socket(')] + """
+static int meter_socket(void) {
+    const char *fd = getenv("METER_FD");
+    return fd ? atoi(fd) : -1;
+}
+""" + meter[meter.index('static int meter_peer('):]
+        meter = meter.replace('cred.uid >= 10000 && cred.uid < 100000', 'cred.uid == getuid()')
+        meter = meter.replace('lstat(APP_DATA, &dir)', 'lstat("' + str(cls.path) + '", &dir)')
+        meter = meter.replace('dir.st_uid == cred.uid', 'dir.st_uid == cred.uid && !getenv("WRONG_APP")')
+        source = source.replace('#include "meter.h"', meter)
         cls.tool = cls.path / 'tool'
         cls.proc = cls.path / str(PID)
         cls.proc.mkdir()
@@ -68,9 +79,9 @@ static int channel(void) {
         (self.proc / 'cmdline').write_bytes(('\0'.join([exe, action, '--config', config]) + '\0').encode())
 
     def call(self, *args, mode="tproxy", phase="running", code="ok", pid=PID, owner="asteriskbox",
-             change=False, failure=False, bad_protocol=False):
+             change=False, failure=False, bad_protocol=False, meter=None, wrong_app=False):
         seen, errors = [], []
-        with pair() as sockets:
+        with pair() as sockets, pair() as telemetry:
             def serve():
                 try:
                     for client in (sockets[0], sockets[2]):
@@ -101,6 +112,15 @@ static int channel(void) {
             for client in (sockets[1],sockets[3]):
                 client.setblocking(True)
             env = dict(os.environ, FIRST_FD=str(fds[0]), SECOND_FD=str(fds[1]))
+            if meter is not None:
+                if meter:
+                    telemetry[0].sendall(meter.encode())
+                telemetry[0].shutdown(socket.SHUT_WR)
+                telemetry[1].setblocking(True)
+                fds += (telemetry[1].fileno(),)
+                env['METER_FD'] = str(fds[-1])
+                if wrong_app:
+                    env['WRONG_APP'] = '1'
             proc=subprocess.run([self.tool,*args],capture_output=True,text=True,timeout=6,env=env,pass_fds=fds)
             sockets[1].close()
             sockets[3].close()
@@ -108,6 +128,51 @@ static int channel(void) {
             self.assertFalse(t.is_alive())
             self.assertFalse(errors,errors)
             return proc.returncode,proc.stdout.strip(),seen
+
+    def test_meter_binding_and_totals(self):
+        self.fixture()
+        data = f"v1 tproxy {SESSION} 3665 1 ok 1536 4096 1048576 2097152 3 2 4194304\n"
+        self.assertEqual(self.call('live', meter=data),
+                         (0, f'active tproxy running {TOKEN}\nmeter tproxy 3665 ok 1536 4096 1048576 2097152 3 2 4194304', ['status']))
+        code, summary, seen = self.call('card', meter=data)
+        self.assertEqual((code, seen), (0, ['status']))
+        self.assertIn('01:01:05', summary)
+        self.assertIn('已用 3.00 MiB', summary)
+        self.assertIn('↑ 1.50 KiB/s', summary)
+        self.assertNotIn(SESSION, summary)
+        self.assertNotIn('meter', self.call('live', meter=data, phase='paused')[1])
+        self.assertIn('定时待机', self.call('card', meter=data, phase='stopped')[1])
+        self.assertEqual(self.call('status', meter=data), (0, f'active tproxy running {TOKEN}', ['status']))
+
+    def test_bad_samples_cannot_change_verified_state(self):
+        self.fixture()
+        data = f"v1 tproxy {SESSION} 1 1 ok 1 2 3 4 5 6 7\n"
+        for bad in (data.replace(SESSION, 'local'), data.replace('44fa', '44fb'), data.replace('tproxy', 'tun'),
+                    data.replace('v1', 'v2'), data.rstrip(), data+'malformed\n', data.replace('ok', 'ok\0'),
+                    data.replace('ok', 'ok 8'), data.replace('ok', 'ok;'), data.replace('ok 1', 'ok -1'),
+                    data.replace('ok 1', 'ok 9223372036854775808'), 'x'*260, ''):
+            self.assertEqual(self.call('live',meter=bad), (0, f'active tproxy running {TOKEN}', ['status']))
+        self.assertEqual(self.call('live',meter=data,wrong_app=True),
+                         (0, f'active tproxy running {TOKEN}', ['status']))
+        self.fixture(exe='/data/local/tmp/other')
+        self.assertEqual(self.call('live',meter=data), (2, 'unverified', []))
+
+    def test_local_meter_never_grants_root_control(self):
+        def local(text, command='live'):
+            with pair() as (server, client, _, _unused):
+                server.sendall(text.encode())
+                server.shutdown(socket.SHUT_WR)
+                client.setblocking(True)
+                fd=client.fileno()
+                p=subprocess.run([self.tool,command], capture_output=True, text=True, timeout=3,
+                                 env={'METER_FD':str(fd)}, pass_fds=(fd,))
+                return p.returncode, p.stdout.strip()
+        self.assertEqual(local("v1 vpn local 100 1 pending\n"),(0,'idle\nmeter vpn 100 pending'))
+        self.assertEqual(local("v1 proxy local 101 1 off 0 0 0 0 1 2 3\n"),(0,'idle\nmeter proxy 101 off 0 0 0 0 1 2 3'))
+        self.assertEqual(local("v1 tun local 1 1 pending\n"),(0,'idle'))
+        self.assertEqual(local(f"v1 tun {SESSION} 1 1 pending\n"),(0,'idle'))
+        self.assertEqual(local("v1 vpn local 102 0 pending\n",'card'),(10,'VPN · 运行中 · 熄屏暂停刷新流量'))
+        self.assertEqual(local("v1 vpn local 102 1 pending\n",'card')[0],11)
 
     def test_idle(self):
         proc=subprocess.run([self.tool,'status'],capture_output=True,text=True,check=True,env={})

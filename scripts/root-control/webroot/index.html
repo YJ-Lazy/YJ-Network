@@ -15,7 +15,7 @@
   <div>YJ-Network <small>Enhance</small></div>
   <button id="refresh" aria-label="刷新状态"><svg viewBox="0 0 24 24"><path d="M20 4v6h-6M20 10a8 8 0 1 0-.2 5"/></svg></button>
 </header>
-<h1>Root 服务</h1>
+<h1>服务状态</h1>
 <section id="panel" data-state="pending">
   <div class="top"><span id="phase" role="status">正在检查</span><span class="stamp" id="time"></span></div>
   <div class="row">
@@ -29,6 +29,16 @@
   <p id="detail"></p>
   <div class="actions"><button id="cancel">取消</button><button id="accept">确定</button></div>
 </div>
+<section id="traffic" hidden>
+  <div class="top"><strong>本次流量</strong><span class="stamp">运行 <span id="elapsed">—</span></span></div>
+  <strong id="total">—</strong>
+  <div class="rates">
+    <div><small>↑ 上传速度</small><strong id="upload">—</strong><small id="sent"></small></div>
+    <div><small>↓ 下载速度</small><strong id="download">—</strong><small id="received"></small></div>
+  </div>
+  <small id="resource"></small>
+  <small id="info"></small>
+</section>
 <section id="audit">
   <div class="top"><strong>网络规则核验</strong><button id="check">检查</button></div>
   <p id="summary" role="status">读取本机核心、TUN、TProxy、DNS 及双栈规则。仅在确认归属且已停止后允许清理。</p>

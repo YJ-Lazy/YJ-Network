@@ -171,13 +171,18 @@ static enum state probe(struct session *s) {
 }
 static int report(const char *msg, int rc) { puts(msg); return rc; }
 
+#include "meter.h"
+
 int main(int argc, char **argv) {
     if (geteuid() != 0) return report("unknown", 1);
     int stop = argc == 3 && !strcmp(argv[1],"stop");
-    if (!stop && !(argc == 2 && !strcmp(argv[1],"status"))) return report("unknown", 1);
+    int summary = argc == 2 && !strcmp(argv[1], "card");
+    int telemetry = summary || (argc == 2 && !strcmp(argv[1], "live"));
+    if (!stop && !telemetry && !(argc == 2 && !strcmp(argv[1],"status"))) return report("unknown", 1);
     alarm(stop ? 45 : 9);
     struct session s = {0};
     enum state state = probe(&s);
+    if (telemetry) return live(state, &s, summary);
     if (state == UNVERIFIED) return report("unverified", 2);
     if (state == UNKNOWN) return report("unknown", 1);
     if (!stop) {

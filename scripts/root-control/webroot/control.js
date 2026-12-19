@@ -8,7 +8,7 @@ const guard = '/system/bin/sh /data/adb/modules/zygisk-next-yj-network-enhance/y
 let receipt = '', repairing = false, report = '';
 const phases = {validating:'检查配置', acquiring:'准备中', starting:'启动中', 'applying-rules':'应用规则中',
   running:'运行中', paused:'已暂停', stopped:'定时待机', stopping:'关闭中', failed:'后端异常'};
-const modes = {tproxy:'TPROXY', tun:'TUN', tun2socks:'TUN2SOCKS', bpf2socks:'BPF2SOCKS', ebpf:'eBPF'};
+const modes = {vpn:'VPN', proxy:'代理', tproxy:'TPROXY', tun:'TUN', tun2socks:'TUN2SOCKS', bpf2socks:'BPF2SOCKS', ebpf:'eBPF'};
 const active = /^active (tun|tproxy|tun2socks|bpf2socks|ebpf) (validating|acquiring|starting|applying-rules|running|stopping|stopped|failed|paused) ([1-9][0-9]{0,9}\.[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})$/;
 let sequence = 0, busy = false, session = null;
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -32,46 +32,119 @@ function show(state, title, mode, hint) {
   el('mode').textContent = mode;
   el('hint').textContent = hint;
   el('time').textContent = new Date().toTimeString().slice(0,8);
+  el('toggle').hidden = !!(session && session.local);
   el('toggle').setAttribute('aria-checked', String(!!session && !!session.token));
 }
 function lock(value) {
   busy = value;
-  el('toggle').disabled = value || !session || session.phase === 'stopping';
+  el('toggle').disabled = value || !session || session.local || session.phase === 'stopping';
   el('refresh').disabled = el('settings').disabled = el('check').disabled = value;
-  el('repair').disabled = value || !receipt || !session || !!session.token;
+  el('repair').disabled = value || !receipt || !session || !!session.local || !!session.token;
   el('copy').disabled = value || !report;
 }
-async function inspect(message = '') {
-  session = null;
+function clearAudit() {
   receipt = report = '';
   el('summary').textContent = '点击检查以读取最新规则。';
   el('notice').textContent = '';
-  const result = await run(ctl + ' status');
-  const match = result.ok && active.exec(result.text);
-  if (match) {
-    session = {mode:match[1], phase:match[2], token:match[3]};
-    show('active', phases[session.phase], modes[session.mode], message || '已核实为 YJ-Network 会话，关闭时会一并退出定时待机。');
-  } else if (result.ok && result.text === 'idle') {
-    session = {token:null};
-    show('idle','未检测到会话','未运行',message || '开启时使用 APP 中已保存的 Root 模式和所选配置。');
-  } else if (result.text === 'unverified') {
+}
+
+function bytes(value) {
+  const units = ['B','KiB','MiB','GiB','TiB','PiB','EiB'];
+  let i = 0;
+  while (value >= 1024 && i < units.length-1) { value /= 1024; ++i; }
+  return value.toFixed(i === 0 || value >= 100 ? 0 : value >= 10 ? 1 : 2) + ' ' + units[i];
+}
+function duration(seconds) {
+  return [Math.floor(seconds/3600), Math.floor(seconds/60)%60, seconds%60]
+    .map(n => String(n).padStart(2,'0')).join(':');
+}
+
+function parseMeter(line, root) {
+  if (line === undefined) return null;
+  const fields = line.split(' ');
+  const [tag,mode,elapsed,state,...values] = fields;
+  if (tag !== 'meter' || !/^[0-9]{1,10}$/.test(elapsed) ||
+      (root ? root[1] !== mode || root[2] !== 'running' : !['vpn','proxy'].includes(mode)) ||
+      !(state === 'pending' && !values.length ||
+        ['ok','off'].includes(state) && values.length === 7 && values.every(v => /^[0-9]{1,19}$/.test(v)))) {
+    throw new Error('invalid statistics');
+  }
+  return {mode, seconds:Number(elapsed), state, values:values.map(Number)};
+}
+function renderMeter(meter) {
+  const on = meter && meter.state === 'ok';
+  const [up,down,sent,received,inbound,outbound,memory] = meter ? meter.values : [];
+  el('traffic').hidden = !meter && !(session && session.phase === 'running');
+  el('elapsed').textContent = meter ? duration(meter.seconds) : '—';
+  el('total').textContent = on ? bytes(sent+received) : '—';
+  el('upload').textContent = on ? bytes(up)+'/s' : '—';
+  el('download').textContent = on ? bytes(down)+'/s' : '—';
+  el('sent').textContent = on ? '已上传 '+bytes(sent) : '已上传 —';
+  el('received').textContent = on ? '已下载 '+bytes(received) : '已下载 —';
+  el('resource').textContent = memory === undefined ? '' :
+    '入站 '+inbound+'  ·  出站 '+outbound+'  ·  内存 '+bytes(memory);
+  el('info').textContent = !meter ? '暂未连接统计，请确认新版 APP 正在管理本次服务。' :
+    on ? '仅统计本次 sing-box 核心处理的流量。' :
+    meter.state === 'off' ? '当前核心未提供流量统计。' : '正在等待核心数据…';
+}
+
+let revision = 0;
+function failure() {
+  session = null;
+  clearAudit();
+  renderMeter(null);
+  show('error','状态未确认','—', window.ksu && window.ksu.exec ?
+    '请刷新后再检查。如果后端无响应且网络仍异常，请重启设备。' :
+    '当前管理器不支持此控制面板。请在 APP 的服务设置中检查 Root 会话。');
+}
+async function inspect(message = '', automatic = false) {
+  const ticket = ++revision;
+  const stale = () => ticket !== revision ||
+    (automatic && (document.hidden || busy || !el('confirm').hidden));
+  let result;
+  try { result = await run(ctl + ' live'); }
+  catch (error) { if (stale()) return; throw error; }
+  if (stale()) return;
+  const lines = result.text.split('\n');
+  if (lines.length > 2) throw new Error('invalid status');
+  const match = result.ok && active.exec(lines[0]);
+  if (!match && !(result.ok && lines[0] === 'idle')) {
+    if (result.text !== 'unverified') throw new Error('unknown');
+    session = null;
+    clearAudit();
+    renderMeter(null);
     show('error','无法确认归属','—','可能由其他应用管理。为避免误停，开关已锁定。');
-  } else throw new Error('unknown');
+    return;
+  }
+  const meter = parseMeter(lines[1], match);
+  const next = match ? {mode:match[1], phase:match[2], token:match[3]} :
+    meter ? {mode:meter.mode, phase:'running', local:true, token:null} : {token:null};
+  const same = session && next.token === session.token && next.mode === session.mode && next.phase === session.phase;
+  session = next;
+  if (!automatic || !same) {
+    clearAudit();
+    if (match) {
+      show('active', phases[session.phase], modes[session.mode], message || '已核实为 YJ-Network 会话，关闭时会一并退出定时待机。');
+    } else if (next.local) {
+      show('active','运行中',modes[next.mode],'当前模式仅显示统计。请在 APP 内管理此服务。');
+    } else {
+      show('idle','未检测到会话','未运行',message || '开启时使用 APP 中已保存的 Root 模式和所选配置。');
+    }
+  } else el('time').textContent = new Date().toTimeString().slice(0,8);
+  renderMeter(meter);
 }
 async function perform(action) {
   if (busy) return;
+  ++revision;
   el('confirm').hidden = true;
   lock(true);
   try { await action(); }
-  catch (_) {
-    session = null;
-    show('error','状态未确认','—', window.ksu && window.ksu.exec ?
-      '请刷新后再检查。如果后端无响应且网络仍异常，请重启设备。' :
-      '当前管理器不支持此控制面板。请在 APP 的服务设置中检查 Root 会话。');
-  } finally { lock(false); }
+  catch (_) { failure(); }
+  finally { lock(false); }
 }
 el('toggle').onclick = () => {
-  if (!session || busy) return;
+  if (!session || session.local || busy) return;
+  ++revision;
   repairing = false;
   const closing = !!session.token;
   el('question').textContent = closing ? '关闭 ' + modes[session.mode] + ' 会话？' : '开启 Root 服务？';
@@ -83,7 +156,7 @@ el('toggle').onclick = () => {
 };
 el('cancel').onclick = () => { el('confirm').hidden = true; lock(false); };
 el('accept').onclick = () => {
-  if (el('confirm').hidden || !session) return;
+  if (el('confirm').hidden || !session || session.local) return;
   if (repairing) {
     repairing = false;
     const saved = receipt;
@@ -106,17 +179,17 @@ el('accept').onclick = () => {
         await inspect('未确认原会话已正常关闭。请核对当前状态，网络仍异常时请重启设备。');
       } else {
         await inspect();
-        if (session && !session.token) el('hint').textContent = '已确认守护进程正常退出。';
+        if (session && !session.local && !session.token) el('hint').textContent = '已确认守护进程正常退出。';
       }
     } else {
       await inspect();
-      if (!session || session.token) return;
+      if (!session || session.local || session.token) return;
       el('hint').textContent = '正在向 APP 请求启动…';
       const result = await run(start);
       if (result.ok) for (let i=0; i<8; i++) {
         await wait(1000);
         await inspect();
-        if (!session || session.token) return;
+        if (!session || session.local || session.token) return;
       }
       el('hint').textContent = '尚未确认启动。请稍后刷新，或打开 APP 检查 Root 授权、模式和配置。';
     }
@@ -134,7 +207,7 @@ async function audit() {
   report = [labels[state], 'syj0  ' + (dev==='1'?'存在':'未检出') + '  ·  核心  ' + ['未检出','运行中','其他或未知'][core],
     'TUN 链  '+tun+'  ·  TProxy 链  '+tp+'  ·  DNS 特征  '+dns, '策略规则  IPv4  '+v4+'  /  IPv6  '+v6].join('\n');
   el('summary').textContent = report;
-  if (state === 'residue' && key !== 'none' && session && !session.token) receipt = key;
+  if (state === 'residue' && key !== 'none' && session && !session.local && !session.token) receipt = key;
 }
 el('check').onclick = () => perform(async () => { await inspect(); if (session) await audit(); });
 el('copy').onclick = async () => {
@@ -142,7 +215,8 @@ el('copy').onclick = async () => {
   catch (_) { el('notice').textContent = '请长按上方摘要手动复制。'; }
 };
 el('repair').onclick = () => {
-  if (!receipt || busy || !session || session.token) return;
+  if (!receipt || busy || !session || session.local || session.token) return;
+  ++revision;
   repairing = true;
   el('question').textContent = '清理已核实的规则？';
   el('detail').textContent = '仅清理与本次开机记录完全匹配的 TUN 或 TProxy 规则。状态改变会中止。';
@@ -155,5 +229,26 @@ el('settings').onclick = () => perform(async () => {
   if (!result.ok) el('hint').textContent = '无法打开服务设置，请确认已安装 YJ-Network。';
 });
 el('refresh').onclick = () => perform(() => inspect());
-document.addEventListener('visibilitychange', () => { if (!document.hidden) el('refresh').click(); });
-el('refresh').click();
+// Do not overlap slow bridge calls, change the subject of a confirmation,
+// or overwrite an audit receipt with an ordinary traffic refresh.
+let polling = false, timer = null;
+async function poll() {
+  if (polling || busy || document.hidden || !el('confirm').hidden) return;
+  polling = true;
+  const expected = revision + 1;
+  try { await inspect('', true); }
+  catch (_) { if (revision === expected) failure(); }
+  finally {
+    polling = false;
+    if (!busy && el('confirm').hidden) lock(false);
+  }
+}
+function visibility() {
+  if (timer !== null) clearInterval(timer);
+  timer = null;
+  if (document.hidden) return;
+  if (!busy && el('confirm').hidden) el('refresh').click();
+  if (window.ksu && window.ksu.exec) timer = setInterval(poll, 1000);
+}
+document.addEventListener('visibilitychange', visibility);
+visibility();

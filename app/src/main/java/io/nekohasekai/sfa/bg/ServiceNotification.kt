@@ -99,7 +99,19 @@ class ServiceNotification(private val status: MutableLiveData<Status>, private v
         )
     }
 
-    suspend fun start() {
+    private var meter: EnhanceMeter? = null
+
+    @Synchronized
+    fun closeMeter() {
+        meter?.close()
+        meter = null
+    }
+
+    suspend fun start(mode: String = if (service is android.net.VpnService) "vpn" else "proxy", session: String = "local") {
+        synchronized(this) {
+            closeMeter()
+            if (status.value == Status.Started) meter = EnhanceMeter.open(mode, session)
+        }
         if (Settings.dynamicNotification && checkPermission()) {
             commandClient.connect()
             withContext(Dispatchers.Main) {
@@ -141,6 +153,7 @@ class ServiceNotification(private val status: MutableLiveData<Status>, private v
     }
 
     fun close() {
+        closeMeter()
         commandClient.disconnect()
         ServiceCompat.stopForeground(service, ServiceCompat.STOP_FOREGROUND_REMOVE)
         if (receiverRegistered) {

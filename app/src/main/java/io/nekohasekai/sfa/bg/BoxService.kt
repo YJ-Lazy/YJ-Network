@@ -496,6 +496,7 @@ class BoxService(
     internal fun onBind(): IBinder = binder
 
     internal fun onDestroy() {
+        notification.closeMeter()
         localNetworkChecks.disconnected(this)
         active.compareAndSet(this@BoxService, null)
         startupWatchdog?.cancel()

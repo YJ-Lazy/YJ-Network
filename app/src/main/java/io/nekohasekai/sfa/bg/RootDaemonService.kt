@@ -155,6 +155,7 @@ class RootDaemonService : Service() {
     private fun requestStop() {
         if (status.value == Status.Stopped || status.value == Status.Stopping) return
         keepAlive.stop()
+        notification.closeMeter()
         stopRequested.set(true)
         localNetworkChecks.disconnected(this)
         status.value = Status.Stopping
@@ -232,6 +233,7 @@ class RootDaemonService : Service() {
                 if (current == "exited" || stopRequested.get()) break
                 if (current != last) {
                     if (current != "running") {
+                        notification.closeMeter()
                         reapply.set(false)
                         localNetworkChecks.disconnected(this)
                     }
@@ -271,7 +273,7 @@ class RootDaemonService : Service() {
                             if (current == "running") R.string.status_started else R.string.yj_schedule_standby)
                         if (current == "running" && !stopRequested.get()) {
                             localNetworkChecks.connected(this, LibboxNetworkProbes(prepared.target), Settings.dashboardAutoCheck)
-                            notification.start()
+                            notification.start(prepared.mode, prepared.daemonConfig.parentFile!!.name.removePrefix("session-"))
                         }
                         observedResident = true
                         transitionSince = android.os.SystemClock.elapsedRealtime()
@@ -423,6 +425,7 @@ class RootDaemonService : Service() {
     }
 
     override fun onDestroy() {
+        notification.closeMeter()
         localNetworkChecks.disconnected(this)
         stopRequested.set(true)
         if (registered) runCatching { unregisterReceiver(receiver) }
