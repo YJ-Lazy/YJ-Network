@@ -65,10 +65,16 @@ class BoxService(
 
         @OptIn(DelicateCoroutinesApi::class)
         fun start() = GlobalScope.launch(Dispatchers.Main.immediate) {
+            startIf { true }
+        }
+
+        internal suspend fun startIf(stillRequested: () -> Boolean) {
             Settings.dataStore.initialize()
+            if (!stillRequested()) return
             withContext(Dispatchers.IO) {
                 Settings.rebuildServiceMode()
             }
+            if (!stillRequested()) return
             val intent = Intent(Application.application, Settings.serviceClass())
             ContextCompat.startForegroundService(Application.application, intent)
         }
@@ -84,6 +90,7 @@ class BoxService(
 
     var fileDescriptor: ParcelFileDescriptor? = null
 
+    private val tileOwner = Any()
     private val status = MutableLiveData(Status.Stopped)
     private val binder = ServiceBinder(status)
     private val notification = ServiceNotification(status, service)
@@ -97,6 +104,9 @@ class BoxService(
 
     init {
         status.observeForever { state ->
+            if (state == Status.Stopped || active.get() === this@BoxService) {
+                quickTileState.publish(tileOwner, state)
+            }
             if (state == Status.Started) {
                 localNetworkChecks.connected(this, LibboxNetworkProbes(), Settings.dashboardAutoCheck)
             } else {
@@ -496,6 +506,7 @@ class BoxService(
     internal fun onBind(): IBinder = binder
 
     internal fun onDestroy() {
+        quickTileState.publish(tileOwner, Status.Stopped)
         notification.closeMeter()
         localNetworkChecks.disconnected(this)
         active.compareAndSet(this@BoxService, null)

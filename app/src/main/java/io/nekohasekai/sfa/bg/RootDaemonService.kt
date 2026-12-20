@@ -60,6 +60,7 @@ class RootDaemonService : Service() {
         fun requestRuleRefresh(): Boolean = managing && phaseState.value == "running" &&
             reapply.compareAndSet(false, true)
     }
+    private val tileOwner = Any()
     private val status = MutableLiveData(Status.Stopped)
     private val keepAlive = ServiceKeepAlive(this)
     private lateinit var binder: ServiceBinder
@@ -77,6 +78,9 @@ class RootDaemonService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        status.observeForever { state ->
+            quickTileState.publish(tileOwner, state, phaseState.value)
+        }
         binder = ServiceBinder(status)
         notification = ServiceNotification(status, this)
         ContextCompat.registerReceiver(this, receiver, IntentFilter(Action.SERVICE_CLOSE), ContextCompat.RECEIVER_NOT_EXPORTED)
@@ -232,6 +236,10 @@ class RootDaemonService : Service() {
                 // A verified module shutdown may have completed outside the app.
                 if (current == "exited" || stopRequested.get()) break
                 if (current != last) {
+                    if (observedResident && current !in listOf("running", "paused", "stopped")) {
+                        // A scheduled supervisor remains bound between active periods.
+                        quickTileState.publish(tileOwner, if (current == "stopping") Status.Stopping else Status.Starting)
+                    }
                     if (current != "running") {
                         notification.closeMeter()
                         reapply.set(false)
@@ -244,10 +252,14 @@ class RootDaemonService : Service() {
                                 stage = "connect Root core API"
                                 withContext(Dispatchers.IO) { RootDiagnostics.record(diagnosticsDir, "core_api_wait") }
                                 if (!awaitRootCoreApi(prepared.target, active) || stopRequested.get()) break
+                                // The core is usable. Do not hold the tile behind the
+                                // rule snapshot, which may take seconds on some devices.
+                                quickTileState.publish(tileOwner, Status.Started, current)
                                 withContext(Dispatchers.IO) { RootDiagnostics.record(diagnosticsDir, "core_api_ready") }
                                 withContext(Dispatchers.IO) {
                                     RouteGuard.record(this@RootDaemonService, prepared.daemonConfig)
                                 }
+                                if (stopRequested.get()) break
                                 watcher.activated(environment, prepared.outputs)
                                 if (prepared.skippedApps > 0 && prepared.skippedApps != lastSkippedApps && !boot) {
                                     runCatching {
@@ -264,6 +276,7 @@ class RootDaemonService : Service() {
                             withContext(Dispatchers.IO) { CommandTarget.setRootServer(null) }
                             targetSet = false
                         }
+                        if (stopRequested.get()) break
                         phaseState.value = current
                         status.value = Status.Started // Resident supervisor stays stoppable.
                         Settings.startedByUser = true
