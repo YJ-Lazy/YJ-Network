@@ -87,7 +87,8 @@ internal fun RootSessionPanel(
         result == Result.Unknown -> stringResource(R.string.yj_session_error)
         else -> stringResource(R.string.yj_session_hint)
     }
-    Card(modifier = Modifier.fillMaxWidth().padding(horizontal = if (dashboard) 0.dp else 16.dp)) {
+    val inset = if (dashboard) Modifier else Modifier.padding(horizontal = 16.dp).padding(top = 12.dp)
+    Card(modifier = Modifier.fillMaxWidth().then(inset)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.yj_session_title), style = MaterialTheme.typography.titleMedium)
             Text(message, style = MaterialTheme.typography.bodyMedium)

@@ -11,6 +11,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.outlined.AccountTree
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -24,6 +25,7 @@ import androidx.navigation.NavController
 import io.nekohasekai.sfa.R
 import io.nekohasekai.sfa.bg.BoxService
 import io.nekohasekai.sfa.bg.RootDaemonService
+import io.nekohasekai.sfa.compose.component.ServiceLinkRow
 import io.nekohasekai.sfa.compose.topbar.LocalScaffoldPadding
 import io.nekohasekai.sfa.compose.topbar.OverrideTopBar
 import io.nekohasekai.sfa.constant.ServiceMode
@@ -62,16 +64,23 @@ internal class Labels(private val chinese: Boolean) {
 }
 
 @Composable
-internal fun NetworkEntry(nav: NavController) {
+internal fun NetworkEntry(nav: NavController, grouped: Boolean = false) {
     @Suppress("DEPRECATION") val t = Labels(LocalConfiguration.current.locale.language == "zh")
-    Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
-        .clickable { nav.navigate("tools/network_routes") },
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
+    val title = t("网络分流与诊断", "Network routing")
+    val summary = t("分应用出口、网络拓扑、流量与修复", "App routes, topology, usage and repair")
+    val openRoutes: () -> Unit = { nav.navigate("tools/network_routes") }
+    if (grouped) {
+        ServiceLinkRow(Icons.Outlined.AccountTree, title, summary, onClick = openRoutes)
+        return
+    }
+    Card(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).clickable(onClick = openRoutes),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+    ) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(t("网络分流与诊断", "Network routing"), style = MaterialTheme.typography.titleMedium)
-                Text(t("分应用出口、网络拓扑、流量与修复", "App routes, topology, usage and repair"),
-                    style = MaterialTheme.typography.bodySmall)
+                Text(title, style = MaterialTheme.typography.titleMedium)
+                Text(summary, style = MaterialTheme.typography.bodySmall)
             }
             Text("›", style = MaterialTheme.typography.headlineMedium)
         }

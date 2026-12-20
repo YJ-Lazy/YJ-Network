@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="yj_service_locked">Stop the service to make changes.</string>
+    <string name="yj_bpf_note">eBPF and BPF2SOCKS require kernel support. Neither mode falls back automatically.</string>
+    <string name="yj_network_tools">Network and diagnostics</string>
+    <string name="yj_diagnostic_summary">Recent sessions, daemon and core errors</string>
+    <string name="yj_hotspot_off">Shared traffic is not routed</string>
+    <string name="yj_dns_unsupported">Unavailable in this mode or Android version</string>
+    <string name="yj_logs_paused">Paused</string>
+    <string name="yj_no_matching_logs">No matching logs</string>
+</resources>

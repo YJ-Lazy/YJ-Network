@@ -3,15 +3,16 @@ package io.nekohasekai.sfa.compose.screen.settings
 
 import android.content.Intent
 import android.os.Build
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
@@ -40,8 +41,8 @@ import io.nekohasekai.sfa.bg.parseRootHotspotInterfaces
 import io.nekohasekai.sfa.constant.ServiceMode
 import io.nekohasekai.sfa.constant.Status
 import io.nekohasekai.sfa.database.Settings
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -80,29 +81,69 @@ internal fun RootExtraSettings(mode: String, status: Status) {
         }
     }
 
-    Text(stringResource(R.string.yj_root_extra), modifier = Modifier.padding(start = 32.dp, top = 20.dp, bottom = 8.dp),
-        style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-    Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
-        Column(Modifier.padding(12.dp)) {
-            ListItem(headlineContent = { Text(stringResource(R.string.yj_schedule)) },
-                trailingContent = { Switch(checked = schedule, onCheckedChange = { schedule = it }, enabled = stopped) })
-            if (schedule) {
-                OutlinedTextField(start, { start = it }, Modifier.fillMaxWidth(),
-                    label = { Text(stringResource(R.string.yj_start_cron)) }, enabled = stopped, singleLine = true)
-                OutlinedTextField(stop, { stop = it }, Modifier.fillMaxWidth(),
-                    label = { Text(stringResource(R.string.yj_stop_cron)) }, enabled = stopped, singleLine = true)
-                Text(stringResource(R.string.yj_schedule_help), style = MaterialTheme.typography.bodySmall)
-            }
-            OutlinedTextField(interfaces, { interfaces = it }, Modifier.fillMaxWidth().padding(top = 12.dp),
-                label = { Text(stringResource(R.string.yj_hotspot)) }, enabled = stopped, singleLine = true,
+    Text(
+        stringResource(R.string.yj_root_extra),
+        modifier = Modifier.padding(start = 32.dp, top = 20.dp, bottom = 8.dp),
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.primary,
+    )
+    Card(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+    ) {
+        val inset = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+        if (status != Status.Stopped) {
+            Text(
+                stringResource(R.string.yj_service_locked),
+                modifier = inset.padding(top = 14.dp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+        RootSwitchRow(R.string.yj_schedule, schedule, stopped) { schedule = it }
+        if (schedule) {
+            OutlinedTextField(
+                start, { start = it }, inset.padding(top = 4.dp),
+                label = { Text(stringResource(R.string.yj_start_cron)) },
+                enabled = stopped, singleLine = true, shape = RoundedCornerShape(12.dp),
+                isError = !scheduleValid,
+            )
+            OutlinedTextField(
+                stop, { stop = it }, inset.padding(top = 10.dp),
+                label = { Text(stringResource(R.string.yj_stop_cron)) },
+                enabled = stopped, singleLine = true, shape = RoundedCornerShape(12.dp),
+                isError = !scheduleValid,
+            )
+            Text(
+                stringResource(R.string.yj_schedule_help),
+                modifier = inset.padding(top = 6.dp, bottom = 12.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = if (scheduleValid) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
+            )
+        }
+        HorizontalDivider(inset)
+        if (status == Status.Stopped) {
+            OutlinedTextField(
+                interfaces, { interfaces = it }, inset.padding(top = 16.dp, bottom = 12.dp),
+                label = { Text(stringResource(R.string.yj_hotspot)) },
+                enabled = stopped, singleLine = true, shape = RoundedCornerShape(12.dp),
                 supportingText = { Text(stringResource(R.string.yj_hotspot_help)) },
-                isError = !hotspotValid)
-            ListItem(headlineContent = { Text(stringResource(R.string.yj_dns_enhance)) },
-                supportingContent = { Text(stringResource(R.string.yj_dns_help)) },
-                trailingContent = { Switch(checked = enhance && dnsSupported, onCheckedChange = { enhance = it },
-                    enabled = stopped && dnsSupported) })
-            Button(enabled = stopped && scheduleValid && hotspotValid && dirty, onClick = {
+                isError = !hotspotValid,
+            )
+        } else {
+            ListItem(
+                headlineContent = { Text(stringResource(R.string.yj_hotspot)) },
+                supportingContent = { Text(if (interfaces.isBlank()) stringResource(R.string.yj_hotspot_off) else interfaces) },
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+            )
+        }
+        HorizontalDivider(inset)
+        RootSwitchRow(
+            R.string.yj_dns_enhance, enhance && dnsSupported, stopped && dnsSupported,
+            if (dnsSupported) R.string.yj_dns_help else R.string.yj_dns_unsupported,
+        ) { enhance = it }
+        if (status == Status.Stopped) {
+            Button(modifier = inset.padding(vertical = 8.dp), enabled = stopped && scheduleValid && hotspotValid && dirty, onClick = {
                 runAction {
                     withContext(Dispatchers.IO) {
                         Settings.rootScheduleEnabled = schedule
@@ -116,28 +157,46 @@ internal fun RootExtraSettings(mode: String, status: Status) {
                 }
             }) { Text(stringResource(R.string.yj_root_save)) }
             if (schedule) {
-                TextButton(enabled = stopped && !dirty && scheduleValid && hotspotValid, onClick = {
+                TextButton(modifier = inset, enabled = stopped && !dirty && scheduleValid && hotspotValid, onClick = {
                     try {
                         ContextCompat.startForegroundService(context, Intent(context, RootDaemonService::class.java)
                             .putExtra(RootDaemonService.EXTRA_MONITOR, true))
                     } catch (e: Exception) { info = e.message ?: e.javaClass.simpleName }
                 }) { Text(stringResource(R.string.yj_schedule_monitor)) }
             }
-            ListItem(headlineContent = { Text(stringResource(R.string.yj_root_boot)) },
-                supportingContent = { Text(stringResource(R.string.yj_boot_help)) },
-                trailingContent = { Switch(checked = boot, enabled = stopped, onCheckedChange = { value ->
-                    runAction {
-                        RootExtraActions.setBoot(context, value)
-                        boot = value
-                        info = saved
-                    }
-                }) })
+        }
+        HorizontalDivider(inset)
+        RootSwitchRow(R.string.yj_root_boot, boot, stopped, R.string.yj_boot_help) { value ->
+            runAction {
+                RootExtraActions.setBoot(context, value)
+                boot = value
+                info = saved
+            }
         }
     }
     info?.let { message ->
         AlertDialog(onDismissRequest = { info = null }, text = { Text(message) },
             confirmButton = { TextButton(onClick = { info = null }) { Text(stringResource(android.R.string.ok)) } })
     }
+}
+
+@Composable
+private fun RootSwitchRow(
+    label: Int,
+    checked: Boolean,
+    enabled: Boolean,
+    help: Int? = null,
+    onChange: (Boolean) -> Unit,
+) {
+    ListItem(
+        modifier = Modifier.toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = onChange),
+        headlineContent = { Text(stringResource(label)) },
+        supportingContent = if (help == null) null else {
+            { Text(stringResource(help), style = MaterialTheme.typography.bodySmall) }
+        },
+        trailingContent = { Switch(checked = checked, onCheckedChange = null, enabled = enabled) },
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+    )
 }
 
 @Composable
@@ -179,7 +238,8 @@ internal fun EnhanceSettings(status: Status) {
                 }
             },
         )
-        Row(Modifier.padding(horizontal = 8.dp)) {
+        HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+        Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
             TextButton(enabled = !busy, onClick = { runAction {
                 val policy = RootExtraActions.keepAlivePolicy(context)
                 val recovery = context.getString(

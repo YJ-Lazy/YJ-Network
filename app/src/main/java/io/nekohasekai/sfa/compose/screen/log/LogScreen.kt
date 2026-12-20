@@ -15,6 +15,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Arrangement
@@ -22,9 +23,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -52,8 +55,6 @@ import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -71,7 +72,6 @@ import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -79,17 +79,21 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
@@ -100,6 +104,7 @@ import io.nekohasekai.sfa.compat.WindowSizeClassCompat
 import io.nekohasekai.sfa.compat.isWidthAtLeastBreakpointCompat
 import io.nekohasekai.sfa.compose.component.RemoteControlMenuItems
 import io.nekohasekai.sfa.compose.component.rememberRemoteServers
+import io.nekohasekai.sfa.compose.theme.LocalStatusColors
 import io.nekohasekai.sfa.compose.topbar.LocalScaffoldPadding
 import io.nekohasekai.sfa.compose.topbar.OverrideTopBar
 import io.nekohasekai.sfa.compose.util.ensureContrast
@@ -217,14 +222,8 @@ fun LogScreen(
         resolvedViewModel.clearSelection()
     }
 
-    // Track if user is at the bottom of the list
-    val isAtBottom by remember {
-        derivedStateOf {
-            val layoutInfo = listState.layoutInfo
-            val lastVisibleItem = layoutInfo.visibleItemsInfo.lastOrNull()
-            lastVisibleItem != null && lastVisibleItem.index == layoutInfo.totalItemsCount - 1
-        }
-    }
+    // A tall final entry may still have several lines below the viewport.
+    val isAtBottom = !listState.canScrollForward
 
     // Re-enable auto-scroll when user reaches bottom
     LaunchedEffect(isAtBottom) {
@@ -272,7 +271,8 @@ fun LogScreen(
     val scrollToBottomTrigger by resolvedViewModel.scrollToBottomTrigger.collectAsState()
     LaunchedEffect(scrollToBottomTrigger) {
         if (scrollToBottomTrigger > 0 && uiState.logs.isNotEmpty()) {
-            listState.animateScrollToItem(uiState.logs.size - 1)
+            // Target the end marker, including when the last message is taller than the list.
+            listState.scrollToItem(uiState.logs.size)
         }
     }
 
@@ -284,6 +284,17 @@ fun LogScreen(
     }
 
     val scaffoldPadding = LocalScaffoldPadding.current
+    val phoneBar = showStatusBar && !isTablet
+    // Reserve the phone bar once. The parent already applies navigation insets.
+    val labelHeight = with(androidx.compose.ui.platform.LocalDensity.current) {
+        MaterialTheme.typography.labelLarge.lineHeight.toDp()
+    }
+    val listInset = if (phoneBar) maxOf(68.dp, labelHeight + 34.dp) else 8.dp
+    val floatingInset = when {
+        isTablet && (showStartFab || showStatusBar) -> 100.dp
+        showStartFab -> 88.dp
+        else -> 0.dp
+    }
 
     Box(
         modifier = Modifier.fillMaxSize(),
@@ -356,38 +367,31 @@ fun LogScreen(
                 }
             }
 
-            // Show active filter indicator
-            if (uiState.filterLogLevel != LogLevel.Default && !uiState.isSelectionMode) {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            val filtered = uiState.filterLogLevel != LogLevel.Default
+            val paused = showPause && uiState.isPaused
+            if ((filtered || paused) && !uiState.isSelectionMode) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Row(
-                        modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
+                    if (paused) {
                         Text(
-                            text =
-                            stringResource(
-                                R.string.filter_label,
-                                uiState.filterLogLevel.label,
-                            ),
-                            style = MaterialTheme.typography.bodySmall,
+                            text = stringResource(R.string.yj_logs_paused),
+                            modifier = Modifier.background(MaterialTheme.colorScheme.tertiaryContainer, RoundedCornerShape(8.dp))
+                                .padding(horizontal = 10.dp, vertical = 5.dp),
+                            color = MaterialTheme.colorScheme.onTertiaryContainer,
+                            style = MaterialTheme.typography.labelMedium,
                         )
-                        TextButton(
-                            onClick = { resolvedViewModel.setLogLevel(LogLevel.Default) },
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                            modifier = Modifier.height(24.dp),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.clear_filter),
-                                style = MaterialTheme.typography.bodySmall,
-                            )
+                    }
+                    if (filtered) {
+                        Text(
+                            text = stringResource(R.string.filter_label, uiState.filterLogLevel.label),
+                            style = MaterialTheme.typography.labelLarge,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(onClick = { resolvedViewModel.setLogLevel(LogLevel.Default) }) {
+                            Text(stringResource(R.string.clear_filter))
                         }
                     }
                 }
@@ -414,7 +418,6 @@ fun LogScreen(
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     color = MaterialTheme.colorScheme.surface,
-                    shadowElevation = 4.dp,
                 ) {
                     val focusRequester = remember { FocusRequester() }
                     val focusManager = LocalFocusManager.current
@@ -425,11 +428,12 @@ fun LogScreen(
 
                     OutlinedTextField(
                         value = uiState.searchQuery,
+                        shape = RoundedCornerShape(18.dp),
                         onValueChange = { resolvedViewModel.updateSearchQuery(it) },
                         modifier =
                         Modifier
                             .fillMaxWidth()
-                            .padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
+                            .padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 4.dp)
                             .focusRequester(focusRequester),
                         placeholder = { Text(stringResource(R.string.search_logs_placeholder)) },
                         leadingIcon = {
@@ -491,7 +495,9 @@ fun LogScreen(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Text(
-                            text = if (showStatusInfo) {
+                            text = if (filtered || uiState.searchQuery.isNotBlank()) {
+                                stringResource(R.string.yj_no_matching_logs)
+                            } else if (showStatusInfo) {
                                 when {
                                     remoteServer != null && !uiState.isConnected ->
                                         stringResource(R.string.remote_connecting)
@@ -511,23 +517,13 @@ fun LogScreen(
                     }
                 }
             } else {
-                // Log list
-                val bottomPadding = when {
-                    showStartFab -> 88.dp
-                    showStatusBar -> 74.dp
-                    else -> 0.dp
-                }
                 LazyColumn(
                     state = listState,
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding =
-                    PaddingValues(
-                        start = 8.dp,
-                        end = 8.dp,
-                        top = 8.dp,
-                        bottom = scaffoldPadding.calculateBottomPadding() + bottomPadding + 8.dp,
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    modifier = Modifier.fillMaxSize()
+                        .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = listInset)
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainer),
+                    contentPadding = PaddingValues(vertical = 4.dp),
                 ) {
                     itemsIndexed(
                         items = uiState.logs,
@@ -535,7 +531,9 @@ fun LogScreen(
                     ) { index, log ->
                         LogItem(
                             annotatedString = log.annotatedString,
-                            index = index,
+                            level = log.entry.level,
+                            search = uiState.searchQuery,
+                            showDivider = index > 0,
                             isSelected = uiState.selectedLogIndices.contains(index),
                             isSelectionMode = uiState.isSelectionMode,
                             onLongClick = {
@@ -551,6 +549,7 @@ fun LogScreen(
                             },
                         )
                     }
+                    item(key = "log-end") { Spacer(Modifier.height(floatingInset + 1.dp)) }
                 }
             }
         } // Close Column
@@ -859,13 +858,7 @@ fun LogScreen(
         }
 
         // FABs - Hide during selection mode
-        val padFabVisible = isTablet && (showStartFab || showStatusBar)
-        val fabBottomPadding = when {
-            padFabVisible -> 20.dp + 64.dp + 16.dp
-            showStartFab -> 88.dp
-            showStatusBar -> 74.dp
-            else -> 16.dp
-        }
+        val fabBottomPadding = listInset + floatingInset + 8.dp
         val fabEndPadding = if (isTablet) 20.dp else 16.dp
         Column(
             modifier =
@@ -898,90 +891,95 @@ fun LogScreen(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun LogItem(
+private fun LogItem(
     annotatedString: AnnotatedString,
-    index: Int,
+    level: LogLevel,
+    search: String,
+    showDivider: Boolean,
     isSelected: Boolean,
     isSelectionMode: Boolean,
     onLongClick: () -> Unit,
     onClick: () -> Unit,
 ) {
-    val containerColor =
-        if (isSelected) {
-            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
-        } else {
-            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
-        }
-    val background = containerColor.compositeOver(MaterialTheme.colorScheme.background)
-    val text = remember(annotatedString, background) {
-        AnnotatedString(
-            annotatedString.text,
-            annotatedString.spanStyles.map { range ->
-                if (range.item.color.isSpecified) {
-                    range.copy(item = range.item.copy(color = range.item.color.ensureContrast(background)))
-                } else {
-                    range
-                }
-            },
-        )
+    val colors = MaterialTheme.colorScheme
+    val status = LocalStatusColors.current
+    val background = if (isSelected) colors.primaryContainer else colors.surfaceContainer
+    val accent = when (level) {
+        LogLevel.PANIC, LogLevel.FATAL, LogLevel.ERROR -> colors.error
+        LogLevel.WARNING -> status.medium
+        LogLevel.INFO -> status.info
+        else -> colors.onSurfaceVariant
     }
-    Card(
-        modifier =
-        Modifier
-            .fillMaxWidth()
-            .combinedClickable(
-                onClick = onClick,
-                onLongClick = onLongClick,
-            ),
-        shape = RoundedCornerShape(4.dp),
-        colors = CardDefaults.cardColors(containerColor = containerColor),
-        border =
-        if (isSelected) {
-            CardDefaults.outlinedCardBorder().copy(
-                width = 2.dp,
-                brush =
-                androidx.compose.ui.graphics.SolidColor(
-                    MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
-                ),
+    val text = remember(annotatedString, search, background, accent, colors) {
+        buildAnnotatedString {
+            append(annotatedString.text)
+            for (span in annotatedString.spanStyles) {
+                val style = if (span.item.color.isSpecified) {
+                    span.item.copy(color = span.item.color.ensureContrast(background))
+                } else {
+                    span.item
+                }
+                addStyle(style, span.start, span.end)
+            }
+            // Style the original prefix in place. Other log formats keep their full text.
+            val prefix = logPrefix.find(annotatedString.text)
+            if (prefix != null) {
+                val end = prefix.groupValues[1].length
+                addStyle(SpanStyle(color = accent.ensureContrast(background), fontWeight = FontWeight.Bold), 0, end)
+                if (prefix.value.length > end) {
+                    addStyle(SpanStyle(color = colors.onSurfaceVariant.ensureContrast(background)), end, prefix.value.length)
+                }
+            }
+            if (search.isNotBlank()) {
+                val matchStyle = SpanStyle(background = colors.primary, color = colors.onPrimary)
+                var start = annotatedString.text.indexOf(search, ignoreCase = true)
+                while (start >= 0) {
+                    addStyle(matchStyle, start, start + search.length)
+                    start = annotatedString.text.indexOf(search, start + search.length, ignoreCase = true)
+                }
+            }
+        }
+    }
+    Column(Modifier.fillMaxWidth().background(background)) {
+        if (showDivider) {
+            HorizontalDivider(
+                modifier = Modifier.padding(horizontal = 14.dp),
+                color = colors.outlineVariant.copy(alpha = 0.5f),
+                thickness = 0.5.dp,
             )
-        } else {
-            null
-        },
-    ) {
+        }
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth()
+                .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+                .heightIn(min = 44.dp)
+                .drawBehind {
+                    if (level.priority <= LogLevel.WARNING.priority) {
+                        val x = 4.dp.toPx()
+                        drawLine(accent, Offset(x, 8.dp.toPx()), Offset(x, size.height - 8.dp.toPx()), 3.dp.toPx())
+                    }
+                }
+                .padding(horizontal = 14.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (isSelectionMode) {
                 Icon(
                     imageVector = if (isSelected) Icons.Default.CheckBox else Icons.Default.CheckBoxOutlineBlank,
-                    contentDescription =
-                    if (isSelected) {
-                        stringResource(R.string.group_selected_title)
-                    } else {
-                        stringResource(
-                            R.string.not_selected,
-                        )
-                    },
-                    modifier = Modifier.padding(start = 12.dp, end = 4.dp),
-                    tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    contentDescription = stringResource(if (isSelected) R.string.group_selected_title else R.string.not_selected),
+                    tint = if (isSelected) colors.primary else colors.onSurfaceVariant,
                 )
             }
             Text(
                 text = text,
-                modifier =
-                Modifier
-                    .weight(1f)
-                    .padding(
-                        start = if (isSelectionMode) 4.dp else 12.dp,
-                        end = 12.dp,
-                        top = 8.dp,
-                        bottom = 8.dp,
-                    ),
-                fontSize = 13.sp,
+                modifier = Modifier.weight(1f),
+                color = if (isSelected) colors.onPrimaryContainer else colors.onSurface,
+                fontSize = 12.5.sp,
                 fontFamily = FontFamily.Monospace,
                 lineHeight = 18.sp,
+                letterSpacing = 0.sp,
             )
         }
     }
 }
+
+private val logPrefix = Regex("""^(PANIC|FATAL|ERROR|WARN(?:ING)?|INFO|DEBUG|TRACE)\b(?:\[[0-9:.+ -]+\])?""")

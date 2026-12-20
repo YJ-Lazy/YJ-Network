@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="yj_service_locked">停止服务后可修改</string>
+    <string name="yj_bpf_note">eBPF 和 BPF2SOCKS 需要内核支持，不会自动切换到其他模式。</string>
+    <string name="yj_network_tools">网络与诊断</string>
+    <string name="yj_diagnostic_summary">近期会话、守护进程与核心错误</string>
+    <string name="yj_hotspot_off">未接管共享流量</string>
+    <string name="yj_dns_unsupported">当前模式或系统版本不支持</string>
+    <string name="yj_logs_paused">已暂停</string>
+    <string name="yj_no_matching_logs">没有匹配的日志</string>
+</resources>

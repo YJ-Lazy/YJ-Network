@@ -6,17 +6,14 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.os.Build
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Article
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -33,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import io.nekohasekai.sfa.R
 import io.nekohasekai.sfa.bg.RootClient
 import io.nekohasekai.sfa.bg.RouteGuard
+import io.nekohasekai.sfa.compose.component.ServiceLinkRow
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -68,26 +66,24 @@ internal fun RootDiagnosticsPanel() {
         }
     }
 
-    Card(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-    ) {
-        Column(Modifier.padding(12.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
-            Text(stringResource(R.string.yj_root_diagnostics_help), style = MaterialTheme.typography.bodySmall)
-            TextButton(enabled = !busy, onClick = { load() }) {
-                Text(stringResource(if (busy) R.string.yj_root_diagnostics_loading else R.string.yj_root_diagnostics_open))
-            }
-        }
-    }
+    ServiceLinkRow(
+        icon = Icons.Outlined.Article,
+        title = title,
+        summary = stringResource(if (busy) R.string.yj_root_diagnostics_loading else R.string.yj_diagnostic_summary),
+        loading = busy,
+        onClick = { load() },
+    )
     report?.let { message ->
         AlertDialog(
             onDismissRequest = { report = null },
             title = { Text(title) },
             text = {
                 SelectionContainer {
-                    Text(message, modifier = Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
-                        style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        text = if (failed) message else stringResource(R.string.yj_root_diagnostics_help) + "\n\n" + message,
+                        modifier = Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
                 }
             },
             confirmButton = {

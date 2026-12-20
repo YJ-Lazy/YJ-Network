@@ -7,6 +7,7 @@ import android.os.PowerManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -16,16 +17,22 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.ClickableText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.outlined.BatteryChargingFull
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
@@ -34,7 +41,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
-import io.nekohasekai.sfa.constant.ServiceMode
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -43,6 +49,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,6 +57,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -58,12 +66,13 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import io.nekohasekai.sfa.R
-import io.nekohasekai.sfa.compose.screen.routing.NetworkEntry
 import io.nekohasekai.sfa.bg.ServiceConnection
 import io.nekohasekai.sfa.compose.base.UiEvent
 import io.nekohasekai.sfa.compose.base.rememberApplyServiceChangeNotifier
+import io.nekohasekai.sfa.compose.screen.routing.NetworkEntry
 import io.nekohasekai.sfa.compose.topbar.LocalScaffoldPadding
 import io.nekohasekai.sfa.compose.topbar.OverrideTopBar
+import io.nekohasekai.sfa.constant.ServiceMode
 import io.nekohasekai.sfa.constant.Status
 import io.nekohasekai.sfa.database.Settings
 import io.nekohasekai.sfa.ktx.launchCustomTab
@@ -203,8 +212,6 @@ fun ServiceSettingsScreen(
             }
         }
 
-        EnhanceSettings(serviceStatus)
-
         Text(
             text = stringResource(R.string.yj_run_mode),
             style = MaterialTheme.typography.labelLarge,
@@ -223,50 +230,107 @@ fun ServiceSettingsScreen(
                 ServiceMode.ROOT_EBPF to R.string.yj_root_ebpf,
                 ServiceMode.ROOT_BPF2SOCKS to R.string.yj_root_bpf2socks,
             )
-            modes.forEach { (mode, label) ->
-                val enabled = serviceStatus == Status.Stopped && !changingMode &&
-                    (mode == ServiceMode.NORMAL || Build.VERSION.SDK_INT >= 26)
-                val choose: () -> Unit = {
-                    changingMode = true
-                    scope.launch {
-                        try {
-                            withContext(Dispatchers.IO) {
-                                Settings.rootMode = mode
-                                Settings.rebuildServiceMode()
-                                Settings.dataStore.flush()
+            var expanded by rememberSaveable { mutableStateOf(false) }
+            val stopped = serviceStatus == Status.Stopped
+            val currentLabel = modes.firstOrNull { it.first == rootMode }?.second ?: R.string.yj_auto_mode
+            ListItem(
+                headlineContent = {
+                    Text(stringResource(currentLabel), style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.primary)
+                },
+                supportingContent = if (stopped) null else {
+                    { Text(stringResource(R.string.yj_service_locked), style = MaterialTheme.typography.bodySmall) }
+                },
+                trailingContent = {
+                    Icon(
+                        when {
+                            !stopped -> Icons.Outlined.Lock
+                            expanded -> Icons.Default.ExpandLess
+                            else -> Icons.Default.ExpandMore
+                        },
+                        contentDescription = null,
+                    )
+                },
+                modifier = Modifier.clickable(enabled = stopped && !changingMode, role = Role.Button) {
+                    expanded = !expanded
+                },
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+            )
+            if (expanded && stopped) {
+                HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                Column(Modifier.selectableGroup()) {
+                    modes.forEach { (mode, label) ->
+                        val enabled = serviceStatus == Status.Stopped && !changingMode &&
+                            (mode == ServiceMode.NORMAL || Build.VERSION.SDK_INT >= 26)
+                        val choose: () -> Unit = {
+                            changingMode = true
+                            scope.launch {
+                                try {
+                                    withContext(Dispatchers.IO) {
+                                        Settings.rootMode = mode
+                                        Settings.rebuildServiceMode()
+                                        Settings.dataStore.flush()
+                                    }
+                                    rootMode = mode
+                                    expanded = false
+                                } finally {
+                                    changingMode = false
+                                }
                             }
-                            rootMode = mode
-                        } finally {
-                            changingMode = false
+                        }
+                        val selected = rootMode == mode
+                        Row(
+                            modifier = Modifier.fillMaxWidth()
+                                .selectable(selected, enabled = enabled, role = Role.RadioButton) {
+                                    if (selected) expanded = false else choose()
+                                }
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                stringResource(label),
+                                modifier = Modifier.weight(1f),
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = when {
+                                    !enabled -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                                    selected -> MaterialTheme.colorScheme.primary
+                                    else -> MaterialTheme.colorScheme.onSurface
+                                },
+                            )
+                            RadioButton(selected = selected, onClick = null, enabled = enabled)
                         }
                     }
                 }
-                ListItem(
-                    headlineContent = { Text(stringResource(label)) },
-                    supportingContent = if (mode == ServiceMode.ROOT_EBPF || mode == ServiceMode.ROOT_BPF2SOCKS) {
-                        { Text(stringResource(R.string.yj_root_bpf_description)) }
-                    } else null,
-                    trailingContent = {
-                        RadioButton(
-                            selected = rootMode == mode,
-                            onClick = choose,
-                            enabled = enabled,
-                        )
-                    },
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                Text(
+                    stringResource(R.string.yj_bpf_note) + "\n" + stringResource(R.string.yj_root_backend_description),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(16.dp),
                 )
             }
-            Text(
-                stringResource(R.string.yj_root_backend_description),
-                style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.padding(16.dp),
-            )
         }
 
-        NetworkEntry(navController)
+        Text(
+            stringResource(R.string.yj_network_tools),
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(start = 32.dp, top = 20.dp, bottom = 8.dp),
+        )
+        Card(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        ) {
+            NetworkEntry(navController, grouped = true)
+            if (Build.VERSION.SDK_INT >= 26) {
+                HorizontalDivider(Modifier.padding(start = 64.dp, end = 16.dp))
+                RootDiagnosticsPanel()
+            }
+        }
         RootSessionPanel(serviceStatus)
-        RootDiagnosticsPanel()
         RootExtraSettings(rootMode, serviceStatus)
+        Spacer(Modifier.height(12.dp))
+        EnhanceSettings(serviceStatus)
 
         // VPN Section
         Spacer(modifier = Modifier.height(16.dp))
