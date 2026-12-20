@@ -50,7 +50,7 @@ env:
   GO_VERSION: '1.27.4'
   NDK_VERSION: r28
   LIBBOX_RECIPE: api24-v1
-  ROOT_CORE_REF: 1d8703d0aa29953daefe0620317ca5c3bbddd471
+  ROOT_CORE_REF: 815c1e22032b8fe3e2759e53032a910ec949c776
   ROOT_CORE_RECIPE: clash-api-v2-tun-batch
   ROOT_CORE_NDK: '28.2.13676358'
 jobs:
@@ -334,7 +334,7 @@ jobs:
           from pathlib import Path
           p = Path("root-core-release")
           info = json.loads((p / "build-info.json").read_text())
-          assert info["core"] == "v1.15.0-alpha.17-reF1nd", info["core"]
+          assert info["core"] == "v1.15.0-beta.1-reF1nd", info["core"]
           assert "with_clash_api" in info["tags"].split(",")
           assert info["syj_recipe"] == os.environ["ROOT_CORE_RECIPE"]
           assert info["syj_tun_patch_sha256"] == hashlib.sha256(Path("scripts/patch-root-tun.py").read_bytes()).hexdigest()

@@ -15,7 +15,7 @@ import sys
 
 FORK = "github.com/reF1nd/sing-tun"
 MODULE = "github.com/sagernet/sing-tun"
-VERSION = "v0.9.7-0.20261206123335-53a891faf494"
+VERSION = "v0.9.7-0.20261211033215-5619dd5e529c"
 BLOB = "031691251e3f417efbac3aeba9c1c354d345a095"
 RECIPE = "clash-api-v2-tun-batch"
 

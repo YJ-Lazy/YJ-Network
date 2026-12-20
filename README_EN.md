@@ -59,7 +59,7 @@ This separation is intended to keep Root-mode failures isolated from the existin
 
 ## 2. Root backend
 
-YJ-Network adds a Root runtime based on the GPL-licensed [AsteriskBOX](https://github.com/Asterisk4Magisk/AsteriskBOX) architecture. The current integration uses the AsteriskBOX v1.2.4 design, the asteriskd supervisor, a separately built Root CLI core and the required native helper programs.
+YJ-Network adds a Root runtime based on the GPL-licensed [AsteriskBOX](https://github.com/Asterisk4Magisk/AsteriskBOX) architecture. The current integration uses the AsteriskBOX v1.2.6 design, the asteriskd supervisor, a separately built Root CLI core and the required native helper programs.
 
 Root mode requires a working Root environment. **LSPosed and AsteriskEnhance are not required by the Root backend itself.** The separate YJ-Network Enhance DNS module is a distinct extension.
 

@@ -1,4 +1,4 @@
-// Based on AsteriskBOX v1.2.4's root mode/config contracts.
+// Based on AsteriskBOX v1.2.6's root mode/config contracts.
 // SPDX-License-Identifier: GPL-3.0
 package io.nekohasekai.sfa.bg
 
@@ -57,9 +57,8 @@ internal object RootDaemonConfig {
 
     suspend fun prepare(context: Context, mode: String, content: String, book: RouteBook, env: Environment): Prepared {
         val wireMode = ServiceMode.daemonMode(mode)
-        val shared = Settings.rootHotspotInterfaces.split(Regex("[,\\s]+")).filter { it.isNotBlank() }.distinct()
-        require(shared.all { it.matches(Regex("[A-Za-z0-9_.-]{1,15}")) && it != "lo" }) {
-            "Hotspot interfaces must be exact interface names (for example ap0 or wlan1)"
+        val shared = requireNotNull(parseRootHotspotInterfaces(Settings.rootHotspotInterfaces)) {
+            "Expected up to 64 exact hotspot interface names, each at most 15 bytes"
         }
         val schedule = Settings.rootScheduleEnabled
         if (schedule) {

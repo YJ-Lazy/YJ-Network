@@ -11,11 +11,11 @@ import tempfile
 import urllib.request
 import zipfile
 
-TAG = "v1.2.4"
-NAME = "AsteriskBOX_1.2.4-691-universal.apk"
-SHA256 = "bd02f13f3ac2dd0f141e05127c5743a4dd08be5cbc031148266aaa93681e1667"
+TAG = "v1.2.6"
+NAME = "AsteriskBOX_1.2.6-708-universal.apk"
+SHA256 = "bfcf0eec4c90aa0454cea9f3237d9c648389b7269aca00cae9a8f212ef17803b"
 URL = f"https://github.com/Asterisk4Magisk/AsteriskBOX/releases/download/{TAG}/{NAME}"
-LAUNCHER_REF = "1d8703d0aa29953daefe0620317ca5c3bbddd471"
+LAUNCHER_REF = "815c1e22032b8fe3e2759e53032a910ec949c776"
 LAUNCHER_BLOB = "e802fec1ff7a5505349e97cf6c749403a4480df3"
 LAUNCHER_URL = f"https://raw.githubusercontent.com/Asterisk4Magisk/AndroidLibBoxLite/{LAUNCHER_REF}/native/cli/launcher.c"
 ROOT_LIBRARY = "libsyjrootbox.so"

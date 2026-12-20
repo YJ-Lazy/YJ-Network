@@ -36,6 +36,7 @@ import io.nekohasekai.sfa.R
 import io.nekohasekai.sfa.bg.RootDaemonService
 import io.nekohasekai.sfa.bg.RootExtraActions
 import io.nekohasekai.sfa.bg.ServiceKeepAlive
+import io.nekohasekai.sfa.bg.parseRootHotspotInterfaces
 import io.nekohasekai.sfa.constant.ServiceMode
 import io.nekohasekai.sfa.constant.Status
 import io.nekohasekai.sfa.database.Settings
@@ -64,9 +65,7 @@ internal fun RootExtraSettings(mode: String, status: Status) {
     val scheduleValid = !schedule || (listOf(start, stop).all {
         it.trim().split(Regex("\\s+")).size == 5 && it.matches(Regex("[0-9*/,\\-\\s]+"))
     } && start.trim() != stop.trim())
-    val hotspotValid = interfaces.split(Regex("[,\\s]+")).filter { it.isNotBlank() }.all {
-        it.matches(Regex("[A-Za-z0-9_.-]{1,15}")) && it != "lo"
-    }
+    val hotspotValid = parseRootHotspotInterfaces(interfaces) != null
     val dirty = schedule != Settings.rootScheduleEnabled || start.trim() != Settings.rootStartCron ||
         stop.trim() != Settings.rootStopCron || interfaces.trim() != Settings.rootHotspotInterfaces ||
         enhance != Settings.rootDnsEnhancement

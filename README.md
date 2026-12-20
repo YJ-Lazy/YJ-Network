@@ -60,7 +60,7 @@ YJ-Network 将原版 VPN 运行环境与新增 Root 运行环境分开维护：
 
 ## 2. Root 后端
 
-YJ-Network 增加了基于 GPL 许可的 [AsteriskBOX](https://github.com/Asterisk4Magisk/AsteriskBOX) 架构的 Root 运行环境。当前集成以 AsteriskBOX v1.2.4 为基础，使用 asteriskd 守护进程、独立构建的 Root CLI 核心，以及所需的原生网络辅助程序。
+YJ-Network 增加了基于 GPL 许可的 [AsteriskBOX](https://github.com/Asterisk4Magisk/AsteriskBOX) 架构的 Root 运行环境。当前集成以 AsteriskBOX v1.2.6 为基础，使用 asteriskd 守护进程、独立构建的 Root CLI 核心，以及所需的原生网络辅助程序。
 
 Root 模式需要可正常工作的 Root 环境。**Root 后端本身不要求 LSPosed，也不要求安装 AsteriskEnhance。** 独立的 YJ-Network Enhance DNS 模块属于另一项扩展，具体以模块说明为准。
 
