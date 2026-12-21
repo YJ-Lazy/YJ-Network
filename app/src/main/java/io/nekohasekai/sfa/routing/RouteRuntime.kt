@@ -234,9 +234,15 @@ internal class LinkMonitor(private val context: Context, val book: RouteBook) : 
             runCatching {
                 val builder = NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_CELLULAR)
                     .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-                book.keepSim?.let { sim ->
-                    require(Build.VERSION.SDK_INT >= 30)
-                    builder.setNetworkSpecifier(TelephonyNetworkSpecifier.Builder().setSubscriptionId(sim).build())
+                val sim = book.keepSim
+                if (sim != null) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        builder.setNetworkSpecifier(TelephonyNetworkSpecifier.Builder().setSubscriptionId(sim).build())
+                    } else {
+                        // Never substitute the default SIM for an explicit subscription.
+                        requestError.value = true
+                        return@runCatching
+                    }
                 }
                 val callback = object : ConnectivityManager.NetworkCallback() {
                     override fun onAvailable(network: Network) { requested = network; changed() }
