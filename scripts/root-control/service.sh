@@ -1,7 +1,7 @@
 #!/system/bin/sh
 # SPDX-License-Identifier: GPL-3.0
 # This late-start task only updates our module card. No service or network control.
-modid=zygisk-next-yj-network-enhance
+modid=a_yj_network
 dir=/data/adb/modules/$modid
 cd "$dir" || exit 1
 [ -x ./yjctl ] && [ -f module.prop ] && [ ! -L module.prop ] || exit 1

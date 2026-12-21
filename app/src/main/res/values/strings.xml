@@ -850,7 +850,7 @@
     <string name="yj_keep_alive_stop">Stop the service before changing recovery settings.</string>
     <string name="yj_keep_alive_missing">Grant root access, install or update YJ-Network Enhance to 1.2 or later, then reboot.</string>
     <string name="yj_keep_alive_available">YJ-Network recovery is available</string>
-    <string name="yj_module_migration">Remove the old SingBox YJ Enhance or AsteriskEnhance module and reboot before installing YJ-Network Enhance. Existing YJ DNS settings can be kept.</string>
+    <string name="yj_module_migration">Stop the service. Remove YJ-Network Enhance 1.5.0 or earlier, SingBox YJ Enhance or AsteriskEnhance in the root manager and reboot. Install YJ-Network Enhance (a_yj_network) and reboot again.</string>
     <string name="yj_module_unavailable">YJ-Network Enhance DNS is not loaded. Install the module and reboot.</string>
     <string name="yj_proxy_mode">Proxy</string>
     <string name="yj_network_speed">Network speed</string>

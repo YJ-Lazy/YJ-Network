@@ -5,7 +5,7 @@ import subprocess
 import tempfile
 import unittest
 
-MODULE = "zygisk-next-yj-network-enhance"
+MODULE = "a_yj_network"
 SCRIPT = Path(__file__).with_name("service.sh")
 SUMMARY = "TProxy · 运行中 01:01:05 · 已用 3.00 MiB · ↑ 1.50 KiB/s  ↓ 4.00 KiB/s"
 
@@ -16,7 +16,7 @@ class TestCard(unittest.TestCase):
         self.addCleanup(work.cleanup)
         self.root = Path(work.name)
         self.prop = self.root / "module.prop"
-        self.original = f"id={MODULE}\nname=YJ-Network Enhance\nversion=yjn-1.5.0\nversionCode=6\ndescription=default\n"
+        self.original = f"id={MODULE}\nname=YJ-Network Enhance\nversion=yjn-1.6.0\nversionCode=7\ndescription=default\n"
         self.prop.write_text(self.original)
         self.script = self.root / 'service.sh'
         self.script.write_text(SCRIPT.read_text().replace('/data/adb/modules/$modid', str(self.root)))

@@ -272,7 +272,7 @@ YJ-Network 为远程 sing-box 订阅增加了明确的配置覆写流程。每�
 ## 后台运行
 
 - **设置 → 应用 → 隐藏后台卡片** 只隐藏最近任务中的主界面。仍可从桌面或通知返回，不影响服务通知。
-- **设置 → 服务 → YJ-Network Enhance → YJ-Network 专属保活** 默认关闭。停止服务，在已安装 Zygisk Next 的设备上安装或更新 Enhance 至 yjn-1.5.0，手动重启，确认模块状态后打开开关。模块管理器的操作按钮也可打开此页。
+- **设置 → 服务 → YJ-Network Enhance → YJ-Network 专属保活** 默认关闭。停止服务，在已安装 Zygisk Next 的设备上按下文迁移步骤安装 Enhance yjn-1.6.0，手动重启，确认模块状态后打开开关。模块管理器的操作按钮也可打开此页。
 - 开启后，Android 回收进程时可尝试恢复本应用之前成功运行的 VPN、代理或 Root 服务。恢复时会核对模块策略。恢复后 60 秒内再次被回收则停止重试。定时待机恢复为待机。手动停止或撤销 VPN 授权会清除恢复记录。保活不接管开机自启，实际恢复时机由系统决定。
 
 ## Debug 构建
@@ -298,7 +298,7 @@ Debug 工作流会优先从本仓库 Releases 恢复经过验证且版本匹配�
 
 ## Enhance 模块独立发布
 
-**旧模块迁移**  新模块使用 ID `zygisk-next-yj-network-enhance`（yjn-1.5.0，versionCode 6）。已安装旧版 SingBox YJ Enhance 或 AsteriskEnhance 时，请先在 Root 管理器中卸载旧模块并重启，再安装新版并重启。应用不会自动卸载其他模块。应用包名保持 `com.yjlazy.singbox`。
+**旧模块迁移**  Enhance yjn-1.6.0（versionCode 7）的 ID 改为 `a_yj_network`，便于在按 ID 排序的同组模块中靠前显示。已安装旧版 YJ-Network Enhance（`zygisk-next-yj-network-enhance`）、SingBox YJ Enhance 或 AsteriskEnhance 时，请先停止服务，在 Root 管理器中卸载旧模块并重启，再安装新版并重启。应用不会自动卸载其他模块。应用包名保持 `com.yjlazy.singbox`。
 
 模块版本和 versionCode 定义在 scripts/build-yj-enhance.py。CI 会从永久组件 Release 恢复 yj-network-enhance.zip，并验证 SHA256SUMS、构建方案和模块元数据。只有缺少对应版本时才需要首次编译（或恢复匹配的缓存 ZIP）并发布。修改源码或构建方案必须提升模块版本和 versionCode；已发布组件不会被覆盖。
 

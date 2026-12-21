@@ -11,7 +11,8 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 internal object RootExtraActions {
-    private const val MODULE_ID = "zygisk-next-yj-network-enhance"
+    private const val MODULE_ID = "a_yj_network"
+    private const val PREVIOUS_ID = "zygisk-next-yj-network-enhance"
     private const val LEGACY_ID = "zygisk-next-singbox-yj-enhance"
     private const val ORIGINAL_ID = "zygisk-next-asterisk-enhance"
     private const val BOOT = "/data/adb/service.d/singbox_yj_start.sh"
@@ -57,8 +58,9 @@ internal object RootExtraActions {
     suspend fun keepAlivePolicy(context: Context): KeepAlivePolicy? = withContext(Dispatchers.IO) {
         if (context.packageName != KeepAlivePolicy.PACKAGE || !RootClient.checkRootAvailable()) return@withContext null
         val result = Shell.cmd(
-            "cd /data/adb/modules/$MODULE_ID && [ ! -e disable ] && [ ! -e remove ] && " +
-                "grep -Fxq 'id=$MODULE_ID' module.prop && head -c 512 keepalive.prop",
+            "id=$MODULE_ID; [ -e /data/adb/modules/\$id ] || id=$PREVIOUS_ID; " +
+                "cd /data/adb/modules/\$id && [ ! -e disable ] && [ ! -e remove ] && " +
+                "grep -Fxq \"id=\$id\" module.prop && head -c 512 keepalive.prop",
         ).exec()
         if (result.isSuccess) KeepAlivePolicy.parse(result.out) else null
     }
@@ -93,7 +95,8 @@ internal object RootExtraActions {
         check(running == null || EnhanceIdentity.parse(running) == EnhanceIdentity.Current) { conflict }
         val compatible = Shell.cmd(
             "for base in /data/adb/modules /data/adb/modules_update; do " +
-                "[ ! -e \"\$base/$ORIGINAL_ID\" ] && [ ! -e \"\$base/$LEGACY_ID\" ] || { echo conflict; break; }; done",
+                "[ ! -e \"\$base/$ORIGINAL_ID\" ] && [ ! -e \"\$base/$LEGACY_ID\" ] && " +
+                "[ ! -e \"\$base/$PREVIOUS_ID\" ] || { echo conflict; break; }; done",
         ).exec()
         check(compatible.isSuccess && compatible.out.isEmpty()) { conflict }
         val archive = File.createTempFile("yj-network-enhance-", ".zip", context.cacheDir)

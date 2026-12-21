@@ -464,11 +464,16 @@ jobs:
               assert z.testzip() is None
               assert len(z.namelist()) == len(set(z.namelist()))
               p = dict(line.split("=", 1) for line in z.read("module.prop").decode().splitlines() if "=" in line)
-              assert p["id"] == m["MODULE_ID"] == "zygisk-next-yj-network-enhance"
+              assert p["id"] == m["MODULE_ID"] == "a_yj_network"
               assert p["name"] == "YJ-Network Enhance"
               assert f"package={m['APP_ID']}" in z.read("keepalive.prop").decode().splitlines()
               assert m["APP_ID"] in z.read("action.sh").decode()
-              assert m["LEGACY_ID"] in z.read("customize.sh").decode()
+              for key in ("ORIGINAL_ID", "LEGACY_ID", "PREVIOUS_ID"):
+                  assert m[key] in z.read("customize.sh").decode()
+                  assert m[key] in z.read("post-fs-data.sh").decode()
+              assert f"modid={p['id']}" in z.read("service.sh").decode().splitlines()
+              for helper in ("yjctl", "yj-route-guard.sh"):
+                  assert f"/data/adb/modules/{p['id']}/{helper}" in z.read("webroot/control.js").decode()
               assert p["version"] == os.environ["ENHANCE_VERSION"]
               assert p["versionCode"] == os.environ["ENHANCE_VERSION_CODE"]
               for abi in m["ABIS"]:
@@ -491,7 +496,7 @@ jobs:
           cp enhance-recipe.expected enhance-release/recipe.txt
           (cd enhance-release && sha256sum yj-network-enhance.zip recipe.txt > SHA256SUMS)
           if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title "YJ-Network Enhance $ENHANCE_VERSION ($ENHANCE_VERSION_CODE)" --notes "DNS enhancement and optional foreground service recovery for YJ-Network. Requires Zygisk Next. Before migrating, remove the old SingBox YJ Enhance or AsteriskEnhance module and reboot. Upstream: $ENHANCE_UPSTREAM_REF"
+            gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title "YJ-Network Enhance $ENHANCE_VERSION ($ENHANCE_VERSION_CODE)" --notes "DNS enhancement and optional foreground service recovery for YJ-Network. Requires Zygisk Next. Module ID a_yj_network. Stop the service, remove earlier YJ-Network Enhance (through yjn-1.5.0), SingBox YJ Enhance or AsteriskEnhance and reboot before installing. Reboot again after installation. Upstream: $ENHANCE_UPSTREAM_REF"
           fi
           test "$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" == true
           test "$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json targetCommitish --jq .targetCommitish)" == "$GITHUB_SHA" || {

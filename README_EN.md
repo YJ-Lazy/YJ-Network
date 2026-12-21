@@ -271,7 +271,7 @@ The dashboard checks the default outbound once, 20 seconds after the local VPN, 
 ## Background operation
 
 - **Settings → App → Hide from Recents** hides the main task. The launcher icon and foreground notification remain available.
-- **Settings → Service → YJ-Network Enhance → YJ-Network keep-alive** is off by default. Stop the service, install or update Enhance to yjn-1.5.0 on a device with Zygisk Next, reboot manually and check module status before enabling it. The module manager action opens this page.
+- **Settings → Service → YJ-Network Enhance → YJ-Network keep-alive** is off by default. Stop the service, follow the migration steps below to install Enhance yjn-1.6.0 on a device with Zygisk Next, reboot manually and check module status before enabling it. The module manager action opens this page.
 - Android can try to restore this app’s last working VPN, proxy or Root service after process reclamation. The app validates the module policy on recovery. A second interruption within 60 seconds of recovery ends the attempt. Scheduled standby resumes in standby. A manual stop or VPN permission revocation clears the session. Boot settings are independent and Android controls restart timing.
 
 ## Debug builds
@@ -296,7 +296,7 @@ Install a matching app and Enhance yjn-1.5.0 or later, reboot after installing t
 
 ## Independent Enhance module releases
 
-YJ-Network Enhance uses ID `zygisk-next-yj-network-enhance` (yjn-1.5.0, versionCode 6). Remove any legacy SingBox YJ Enhance or AsteriskEnhance module using the root manager and reboot before installing the new module. Reboot again after installation. The Android package stays `com.yjlazy.singbox`.
+YJ-Network Enhance uses ID `a_yj_network` (yjn-1.6.0, versionCode 7) to sort earlier within groups ordered by ID. Stop the service. Remove any earlier YJ-Network Enhance (`zygisk-next-yj-network-enhance`), SingBox YJ Enhance or AsteriskEnhance module using the root manager and reboot before installing the new module. Reboot again after installation. The Android package stays `com.yjlazy.singbox`.
 
 The module version and versionCode are defined in scripts/build-yj-enhance.py. CI restores yj-network-enhance.zip from the permanent enhance-<version>-<versionCode> component release and verifies SHA256SUMS, build recipe and module metadata. Only a missing version needs first-time compilation (or recovery of a matching cached ZIP) and publication. Changes to source or build recipe require a version and versionCode bump; published artifacts are never overwritten.
 

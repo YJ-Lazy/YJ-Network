@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0
 'use strict';
 const el = id => document.getElementById(id);
-const ctl = '/data/adb/modules/zygisk-next-yj-network-enhance/yjctl';
+const ctl = '/data/adb/modules/a_yj_network/yjctl';
 const start = '/system/bin/am start-foreground-service --user 0 -n com.yjlazy.singbox/io.nekohasekai.sfa.bg.RootDaemonService';
 const settings = '/system/bin/am start --user 0 -n com.yjlazy.singbox/io.nekohasekai.sfa.compose.MainActivity -a com.yjlazy.singbox.action.SERVICE_SETTINGS';
-const guard = '/system/bin/sh /data/adb/modules/zygisk-next-yj-network-enhance/yj-route-guard.sh ';
+const guard = '/system/bin/sh /data/adb/modules/a_yj_network/yj-route-guard.sh ';
 let receipt = '', repairing = false, report = '';
 const phases = {validating:'检查配置', acquiring:'准备中', starting:'启动中', 'applying-rules':'应用规则中',
   running:'运行中', paused:'已暂停', stopped:'定时待机', stopping:'关闭中', failed:'后端异常'};

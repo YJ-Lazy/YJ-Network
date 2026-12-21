@@ -66,7 +66,7 @@ def collect():
     with zipfile.ZipFile(module) as archive:
         require(archive.testzip() is None, "Invalid enhancement module")
         prop = dict(line.split("=", 1) for line in archive.read("module.prop").decode().splitlines() if "=" in line)
-        require(prop["id"] == "zygisk-next-yj-network-enhance", "Unexpected module ID")
+        require(prop["id"] == "a_yj_network", "Unexpected module ID")
         for name in ("index.html", "control.js", "style.css"):
             require(archive.read("webroot/" + name) == (ROOT / "scripts/root-control/webroot" / name).read_bytes(),
                     "WebUI release mismatch")

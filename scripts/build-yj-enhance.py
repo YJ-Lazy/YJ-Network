@@ -15,9 +15,10 @@ import tempfile
 import zipfile
 
 UPSTREAM_COMMIT = "b15d37f7aab4c4f0785a6e2ee407a315c8459cde"
-VERSION = "yjn-1.5.0"
-VERSION_CODE = "6"
-MODULE_ID = "zygisk-next-yj-network-enhance"
+VERSION = "yjn-1.6.0"
+VERSION_CODE = "7"
+MODULE_ID = "a_yj_network"
+PREVIOUS_ID = "zygisk-next-yj-network-enhance"
 LEGACY_ID = "zygisk-next-singbox-yj-enhance"
 APP_ID = "com.yjlazy.singbox"
 ORIGINAL_ID = "zygisk-next-asterisk-enhance"
@@ -28,7 +29,7 @@ GUARD = CONTROL.parents[1] / "app/src/main/assets/yj-route-guard.sh"
 WEB = ("index.html", "control.js", "style.css")
 # Pin all extra inputs in the builder, whose digest also keys CI's immutable
 # release recipe and cache. Check this even when runpy restores a cached ZIP.
-CONTROL_SHA256 = "080c030270c2991f4d994419ae3281d845e9faa4f9584b8ed440ad14583d2ed3"
+CONTROL_SHA256 = "cbe9bf19456c57fab7740383ab56c3404bf4c263d23534a8fc6d9ca3033f5727"
 def control_digest():
     digest = hashlib.sha256()
     for name in ("yjctl.c", "meter.h", "service.sh", *("webroot/" + n for n in WEB)):
@@ -117,7 +118,7 @@ def main():
         # module automatically. The user must remove the original and reboot.
         replace(module / "customize.sh", "before AsteriskEnhance", "before YJ-Network Enhance")
         replace(module / "customize.sh", 'SKIPUNZIP=1', f"""SKIPUNZIP=1
-for id in {ORIGINAL_ID} {LEGACY_ID}; do
+for id in {ORIGINAL_ID} {LEGACY_ID} {PREVIOUS_ID}; do
     for base in /data/adb/modules /data/adb/modules_update; do
         [ ! -e "$base/$id" ] || abort "Remove $id and reboot before installing YJ-Network Enhance"
     done
@@ -173,7 +174,7 @@ bool ae_authorize_control_owner(int connection) {''')
         # Preserve the shared recovery lock so only one early-boot recovery
         # can run, even if a conflicting module was installed outside the app.
         guards = "".join(f'    [ ! -e /data/adb/modules/{module_id} ] || return 1\n'
-                         for module_id in (ORIGINAL_ID, LEGACY_ID))
+                         for module_id in (ORIGINAL_ID, LEGACY_ID, PREVIOUS_ID))
         data = data.replace("ae_enabled() {\n", "ae_enabled() {\n" + guards, 1)
         recovery.write_text(data, newline="\n")
         native_out = pathlib.Path(tmp) / "native"
