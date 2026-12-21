@@ -16,6 +16,20 @@ class RootDiagnosticsTest {
     }
 
     @Test
+    fun preservesDnsStartupStageAndKnownReasonsWithoutNetworkIdentifiers() {
+        val report = RootDiagnostics.classify(
+            "DNS enhancement startup failed: stage=prepare phase=7 op=3 result=5 " +
+                "reason=CACHE_ERROR stage=read reason=private-dns error=-1 network=98765 hostname=private.example",
+        )
+        assertTrue(report.contains("dns_enhancement dns_stage=prepare dns_cache=read dns_reason=private-dns"))
+        assertFalse(report.contains("98765"))
+        assertFalse(report.contains("private.example"))
+        val unknown = RootDiagnostics.classify("DNS enhancement startup failed: stage=connect reason=secret")
+        assertTrue(unknown.contains("dns_stage=connect"))
+        assertFalse(unknown.contains("secret"))
+    }
+
+    @Test
     fun doesNotEchoUnknownCoreLog() {
         assertTrue(RootDiagnostics.classify("connected to confidential.example with private token").isEmpty())
     }

@@ -52,12 +52,41 @@ internal object RootDiagnostics {
     private val numberPattern = Regex("""\b(?:errno|setupErrno|exitCode|exit|signal|status|code)=(-?\d{1,6})\b""", RegexOption.IGNORE_CASE)
     private val stagePattern = Regex("""\bstage=(process-spec|backend-init|readiness-preflight|spawn|clock|setup-wait|setup-result|identity|rules-snapshot-before-reconcile|rules-reconcile|rules-snapshot-after-reconcile)\b""")
 
+    // Retain the supervisor's fixed DNS failure categories, never its free-form
+    // reason text, network IDs, endpoint names or resolver configuration.
+    private val dnsFailureStage = Regex(
+        """^dns enhancement startup failed: stage=(connect|capabilities|prepare-retry-exhausted|prepare|retry-clock|retry-interrupted)\b""",
+    )
+    private val dnsCacheFailure = Regex(
+        """cache_error stage=(unknown|discover|read|reserve|configure|check|routes|release) reason=(unknown|not-ready|changed|private-dns|nat64|invalid-config|backend|capacity)\b""",
+    )
+
+    private fun dnsFailureDetails(lower: String): List<String> {
+        val stage = dnsFailureStage.find(lower)?.groupValues?.get(1) ?: return emptyList()
+        val details = mutableListOf("dns_stage=$stage")
+        val cache = dnsCacheFailure.find(lower)
+        when {
+            cache != null -> {
+                details.add("dns_cache=" + cache.groupValues[1])
+                details.add("dns_reason=" + cache.groupValues[2])
+            }
+            "incompatible capabilities" in lower -> details.add("dns_reason=incompatible")
+            "module does not support selected mode" in lower -> details.add("dns_reason=mode")
+            "companion unavailable" in lower -> details.add("dns_reason=unavailable")
+            "untrusted companion peer" in lower -> details.add("dns_reason=peer")
+            "companion command expired" in lower -> details.add("dns_reason=expired")
+            "previous dns cycle draining" in lower -> details.add("dns_reason=draining")
+            "cannot encode dns command or uid policy" in lower -> details.add("dns_reason=policy")
+        }
+        return details
+    }
+
     internal fun classify(message: String): String {
         val lower = message.lowercase(Locale.ROOT)
         val tags = patterns.filterValues { words -> words.any { lower.contains(it) } }.keys.toList()
         val details = numberPattern.findAll(message).map { it.value.lowercase(Locale.ROOT) }.distinct().take(5).toList()
         val stage = stagePattern.find(message)?.value
-        return (tags + listOfNotNull(stage) + details).joinToString(" ")
+        return (tags + dnsFailureDetails(lower) + listOfNotNull(stage) + details).joinToString(" ")
     }
 
     private fun allowed(value: String?, choices: Set<String>) = value?.takeIf { it in choices } ?: "-"

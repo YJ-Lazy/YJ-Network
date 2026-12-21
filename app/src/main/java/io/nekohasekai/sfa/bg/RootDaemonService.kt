@@ -167,11 +167,28 @@ class RootDaemonService : Service() {
         // and perform the supervisor's normal owned-resource cleanup.
     }
 
+    private fun notifySkippedApps(prepared: RootDaemonConfig.Prepared, boot: Boolean) {
+        // Only a successfully activated configuration can acknowledge or clear the notice.
+        // An unattended boot must not consume the next interactive notification.
+        runCatching {
+            val fingerprint = RootAppUids.noticeUpdate(
+                Settings.lastSkippedAppsFingerprint, prepared.skippedAppsFingerprint, boot,
+            ) ?: return
+            if (fingerprint.isNotEmpty()) {
+                Toast.makeText(
+                    this,
+                    getString(R.string.yj_root_stale_apps, prepared.skippedApps),
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }
+            Settings.lastSkippedAppsFingerprint = fingerprint
+        }
+    }
+
     private suspend fun runBackend(boot: Boolean, requestedMonitor: Boolean) {
         var session: IRootDaemonSession? = null
         var diagnosticsDir: File? = null
         var targetSet = false
-        var lastSkippedApps = 0
         var failure: String? = null
         var links: LinkMonitor? = null
         var environment = Environment()
@@ -261,13 +278,7 @@ class RootDaemonService : Service() {
                                 }
                                 if (stopRequested.get()) break
                                 watcher.activated(environment, prepared.outputs)
-                                if (prepared.skippedApps > 0 && prepared.skippedApps != lastSkippedApps && !boot) {
-                                    runCatching {
-                                        Toast.makeText(this@RootDaemonService,
-                                            getString(R.string.yj_root_stale_apps, prepared.skippedApps), Toast.LENGTH_LONG).show()
-                                    }
-                                }
-                                lastSkippedApps = prepared.skippedApps
+                                notifySkippedApps(prepared, boot)
                                 CommandTarget.setRootServer(prepared.target)
                                 targetSet = true
                                 stage = "read Root supervisor status"

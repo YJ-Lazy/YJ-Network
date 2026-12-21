@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.os.Process
 import io.nekohasekai.sfa.R
 import kotlinx.coroutines.CancellationException
+import java.security.MessageDigest
 
 /**
  * One lookup scope per Root configuration. Package visibility can differ between
@@ -25,6 +26,15 @@ internal class RootAppUids(
     val missingCount: Int get() = resolved.values.count { it == null }
     var recovered = false
         private set
+
+    // Compare the actual missing set across service starts without storing package names or UIDs.
+    fun missingFingerprint(): String {
+        val missing = resolved.filterValues { it == null }.keys
+        if (missing.isEmpty()) return ""
+        val bytes = missing.sorted().joinToString("\u0000").toByteArray(Charsets.UTF_8)
+        return MessageDigest.getInstance("SHA-256").digest(bytes)
+            .joinToString("") { (it.toInt() and 255).toString(16).padStart(2, '0') }
+    }
 
     private fun sameUser(uid: Int) = uid >= 0 && uid / 100000 == ownUid / 100000
 
@@ -63,6 +73,14 @@ internal class RootAppUids(
     }
 
     companion object {
+        // Empty means the problem has cleared. A boot must not acknowledge an unseen notice.
+        fun noticeUpdate(previous: String, current: String, boot: Boolean): String? = when {
+            current == previous -> null
+            current.isEmpty() -> ""
+            boot -> null
+            else -> current
+        }
+
         @Suppress("DEPRECATION")
         fun forContext(context: Context) = RootAppUids(
             ownPackage = context.packageName,

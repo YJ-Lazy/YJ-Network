@@ -48,6 +48,34 @@ class RootAppUidsTest {
     }
 
     @Test
+    fun onlyNewMissingSetsShouldNotifyAndRecoveryResetsTheNotice() {
+        assertNull(RootAppUids.noticeUpdate("", "a", boot = true))
+        assertEquals("a", RootAppUids.noticeUpdate("", "a", boot = false))
+        assertNull(RootAppUids.noticeUpdate("a", "a", boot = false))
+        assertNull(RootAppUids.noticeUpdate("a", "b", boot = true))
+        assertEquals("b", RootAppUids.noticeUpdate("a", "b", boot = false))
+        assertEquals("", RootAppUids.noticeUpdate("b", "", boot = false))
+        assertEquals("", RootAppUids.noticeUpdate("b", "", boot = true))
+        assertNull(RootAppUids.noticeUpdate("", "", boot = false))
+    }
+
+    @Test
+    fun missingFingerprintSurvivesRestartsAndDistinguishesEqualCounts() = runTest {
+        suspend fun fingerprint(vararg names: String): String {
+            val apps = resolver(mapOf("visible" to 10101))
+            apps.capture(names.toSet(), whitelist = false)
+            return apps.missingFingerprint()
+        }
+
+        val original = fingerprint("gone.a", "visible", "gone.b")
+        assertTrue(original.matches(Regex("[0-9a-f]{64}")))
+        assertEquals(original, fingerprint("gone.b", "gone.a"))
+        assertFalse(original == fingerprint("gone.a", "gone.c"))
+        assertEquals("", fingerprint("visible"))
+        assertEquals("", fingerprint())
+    }
+
+    @Test
     fun missingAppsDoNotBroadenWhitelistOrEraseValidEntries() = runTest {
         val apps = resolver(mapOf("chat" to 10200, "root" to 0))
         assertEquals(listOf(10200), apps.capture(setOf("chat", "gone", self, "root"), true))

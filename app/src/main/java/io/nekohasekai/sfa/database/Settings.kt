@@ -49,6 +49,7 @@ object Settings {
     var rootStopCron by dataStore.string("yj_stop_cron") { "0 23 * * *" }
     var rootHotspotInterfaces by dataStore.string("yj_hotspot_interfaces") { "" }
     var rootBootEnabled by dataStore.boolean("yj_boot_enabled") { false }
+    internal var lastSkippedAppsFingerprint by dataStore.string("yj_root_skipped_apps_fingerprint") { "" }
     var rootDnsEnhancement by dataStore.boolean("yj_dns_enhancement") { false }
     var startedByUser by dataStore.boolean(SettingsKey.STARTED_BY_USER)
 

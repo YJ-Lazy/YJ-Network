@@ -23,6 +23,7 @@ internal object RootDaemonConfig {
         val mode: String,
         val outputs: Map<String, String>,
         val skippedApps: Int = 0,
+        val skippedAppsFingerprint: String = "",
     ) {
         // Only call for a never-published candidate or after confirmed shutdown.
         // Repeated handovers should not retain a private subscription on every switch.
@@ -272,7 +273,7 @@ internal object RootDaemonConfig {
         val daemonConfig = File(dir, "asteriskd.json")
         writePrivate(daemonConfig, daemon.toString())
         return Prepared(daemonConfig, RemoteServer(name = "Local Root", url = "127.0.0.1:$apiPort", secret = secret),
-            wireMode, outputs, apps.missingCount)
+            wireMode, outputs, apps.missingCount, apps.missingFingerprint())
     }
 
     private fun writePrivate(file: File, content: String) {
