@@ -104,6 +104,7 @@ import io.nekohasekai.sfa.bg.BoxService
 import io.nekohasekai.sfa.bg.CrashReportManager
 import io.nekohasekai.sfa.bg.OOMReportManager
 import io.nekohasekai.sfa.bg.PowerReportManager
+import io.nekohasekai.sfa.bg.RootDaemonService
 import io.nekohasekai.sfa.bg.ServiceConnection
 import io.nekohasekai.sfa.bg.ServiceNotification
 import io.nekohasekai.sfa.compat.WindowSizeClassCompat
@@ -820,7 +821,7 @@ class MainActivity :
             )
         }
 
-        val rootPhase by io.nekohasekai.sfa.bg.RootDaemonService.phase.collectAsState()
+        val rootPhase by RootDaemonService.phase.collectAsState()
         val rootStandby = rootPhase.isNotEmpty() && rootPhase != "running"
         val remoteServer by RemoteControlManager.remoteServer.collectAsState()
         val remoteConnected by RemoteControlManager.isConnected.collectAsState()
@@ -1628,7 +1629,53 @@ class MainActivity :
     }
 
     @Composable
+    private fun PrivateDnsConflictDialog(target: String?, onDismiss: () -> Unit) {
+        val canRetry = target != null && !Settings.rootScheduleEnabled &&
+            target == RootDaemonService.dnsRetryTarget(Settings.rootMode, Settings.selectedProfile)
+        AlertDialog(
+            onDismissRequest = onDismiss,
+            title = { Text(stringResource(R.string.yj_dns_conflict_title)) },
+            text = {
+                Text(stringResource(if (canRetry) R.string.yj_dns_conflict_retry else R.string.yj_dns_conflict_help))
+            },
+            confirmButton = {
+                if (canRetry && target != null) {
+                    TextButton(
+                        enabled = currentServiceStatus == Status.Stopped,
+                        onClick = {
+                            onDismiss()
+                            retryWithoutDnsEnhancement(target)
+                        },
+                    ) { Text(stringResource(R.string.yj_dns_retry_once)) }
+                } else {
+                    TextButton(onClick = onDismiss) { Text(stringResource(R.string.ok)) }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    onDismiss()
+                    pendingNavigationRoute.value = "settings/service"
+                }) { Text(stringResource(R.string.yj_dns_open_service)) }
+            },
+        )
+    }
+
+    private fun retryWithoutDnsEnhancement(target: String) {
+        if (currentServiceStatus != Status.Stopped || RootDaemonService.managing) return
+        try {
+            val retry = Intent(this, RootDaemonService::class.java).putExtra(RootDaemonService.EXTRA_DNS_RETRY, target)
+            ContextCompat.startForegroundService(this, retry)
+        } catch (e: Exception) {
+            onServiceAlert(Alert.StartService, e.message ?: e.javaClass.simpleName)
+        }
+    }
+
+    @Composable
     private fun ServiceAlertDialog(alertType: Alert, message: String?, onDismiss: () -> Unit) {
+        if (alertType == Alert.RootPrivateDnsConflict) {
+            PrivateDnsConflictDialog(message, onDismiss)
+            return
+        }
         val title =
             when (alertType) {
                 Alert.RequestNotificationPermission -> stringResource(R.string.notification_permission_title)

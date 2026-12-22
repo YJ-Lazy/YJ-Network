@@ -56,7 +56,14 @@ internal object RootDaemonConfig {
         error("No available local control port")
     }
 
-    suspend fun prepare(context: Context, mode: String, content: String, book: RouteBook, env: Environment): Prepared {
+    suspend fun prepare(
+        context: Context,
+        mode: String,
+        content: String,
+        book: RouteBook,
+        env: Environment,
+        skipDnsEnhancement: Boolean = false,
+    ): Prepared {
         val wireMode = ServiceMode.daemonMode(mode)
         val shared = requireNotNull(parseRootHotspotInterfaces(Settings.rootHotspotInterfaces)) {
             "Expected up to 64 exact hotspot interface names, each at most 15 bytes"
@@ -67,7 +74,7 @@ internal object RootDaemonConfig {
                 cron.trim().split(Regex("\\s+")).size == 5 && cron.matches(Regex("[0-9*/,\\-\\s]+"))
             } && Settings.rootStartCron.trim() != Settings.rootStopCron.trim()) { "Invalid or conflicting five-field Cron expressions" }
         }
-        val enhance = Settings.rootDnsEnhancement && mode in listOf(
+        val enhance = !skipDnsEnhancement && Settings.rootDnsEnhancement && mode in listOf(
             ServiceMode.ROOT_TPROXY, ServiceMode.ROOT_TUN2SOCKS, ServiceMode.ROOT_BPF2SOCKS)
         require(!enhance || mode != ServiceMode.ROOT_BPF2SOCKS || android.os.Build.VERSION.SDK_INT >= 33) {
             "BPF2SOCKS DNS enhancement requires Android 13 or newer"

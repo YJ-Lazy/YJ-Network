@@ -8,4 +8,10 @@
     <string name="yj_dns_unsupported">目前模式或系統版本不支援</string>
     <string name="yj_logs_paused">已暫停</string>
     <string name="yj_no_matching_logs">沒有相符的日誌</string>
+    <string name="yj_dns_conflict_title">應用程式 DNS 增強與私人 DNS 衝突</string>
+    <string name="yj_dns_conflict_retry">系統正在使用私人 DNS，無法啟動應用程式 DNS 增強。可僅本次略過增強，保留系統私人 DNS。下次啟動仍會使用原設定。</string>
+    <string name="yj_dns_conflict_help">請在服務設定中關閉「應用程式 DNS 增強」，儲存 Root 設定後重試。系統私人 DNS 可保持開啟。</string>
+    <string name="yj_dns_retry_once">本次略過增強並重試</string>
+    <string name="yj_dns_open_service">服務設定</string>
+    <string name="yj_dns_target_changed">服務模式或設定檔已變更，請重新啟動服務。</string>
 </resources>

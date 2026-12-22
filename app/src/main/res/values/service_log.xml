@@ -8,4 +8,10 @@
     <string name="yj_dns_unsupported">Unavailable in this mode or Android version</string>
     <string name="yj_logs_paused">Paused</string>
     <string name="yj_no_matching_logs">No matching logs</string>
+    <string name="yj_dns_conflict_title">Private DNS conflicts with DNS enhancement</string>
+    <string name="yj_dns_conflict_retry">Android Private DNS is active. You can retry without app DNS enhancement for this session. Private DNS and your saved settings will stay unchanged.</string>
+    <string name="yj_dns_conflict_help">Turn off Application DNS enhancement in Service settings, save the Root settings and try again. You can keep Android Private DNS on.</string>
+    <string name="yj_dns_retry_once">Retry without enhancement</string>
+    <string name="yj_dns_open_service">Service settings</string>
+    <string name="yj_dns_target_changed">The service mode or profile changed. Start the service again.</string>
 </resources>

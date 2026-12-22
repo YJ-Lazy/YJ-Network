@@ -81,6 +81,13 @@ internal object RootDiagnostics {
         return details
     }
 
+    // Match the supervisor's classified network error, never a profile or a free-form exception.
+    private val privateDnsConflict = Regex(
+        """(?:^| / )error network diagnostic dns_enhancement dns_stage=prepare(?:-retry-exhausted)? dns_cache=read dns_reason=private-dns(?=\s|;|$)""",
+    )
+
+    internal fun isPrivateDnsConflict(summary: String) = privateDnsConflict.containsMatchIn(summary)
+
     internal fun classify(message: String): String {
         val lower = message.lowercase(Locale.ROOT)
         val tags = patterns.filterValues { words -> words.any { lower.contains(it) } }.keys.toList()

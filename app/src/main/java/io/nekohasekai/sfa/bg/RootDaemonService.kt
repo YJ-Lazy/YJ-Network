@@ -50,6 +50,8 @@ class RootDaemonService : Service() {
     companion object {
         const val EXTRA_MONITOR = "syj_monitor"
         const val EXTRA_BOOT = "syj_boot"
+        internal const val EXTRA_DNS_RETRY = "yj_dns_retry"
+        internal fun dnsRetryTarget(mode: String, profileId: Long) = "$mode/$profileId"
         @Volatile internal var managing = false
             private set
         @Volatile internal var cleanupFailed = false
@@ -103,7 +105,8 @@ class RootDaemonService : Service() {
         notification.show(getString(R.string.app_name), R.string.status_starting)
         val boot = intent?.getBooleanExtra(EXTRA_BOOT, false) == true
         val monitor = keepAlive.restoreMonitor || intent?.getBooleanExtra(EXTRA_MONITOR, false) == true
-        worker = scope.launch { runBackend(boot, monitor) }
+        val retry = intent?.getStringExtra(EXTRA_DNS_RETRY)
+        worker = scope.launch { runBackend(boot, monitor, retry) }
         return keepAlive.startMode
     }
 
@@ -185,7 +188,11 @@ class RootDaemonService : Service() {
         }
     }
 
-    private suspend fun runBackend(boot: Boolean, requestedMonitor: Boolean) {
+    private suspend fun runBackend(boot: Boolean, requestedMonitor: Boolean, dnsRetry: String?) {
+        // A retry is scoped to this foreground service start, including route handovers.
+        val skipDns = dnsRetry != null
+        var enhancementRequested = false
+        var observedResident = false
         var session: IRootDaemonSession? = null
         var diagnosticsDir: File? = null
         var targetSet = false
@@ -217,13 +224,23 @@ class RootDaemonService : Service() {
                 original = content
                 mode = Settings.serviceMode
                 profileId = profile.id
+                if (skipDns) {
+                    check(!boot && !requestedMonitor && !Settings.rootScheduleEnabled &&
+                        dnsRetry == dnsRetryTarget(mode, profileId) &&
+                        Settings.rootMode == mode) { getString(R.string.yj_dns_target_changed) }
+                }
                 val book = RouteStore.read(this@RootDaemonService, profile.id, true)
                 val watcher = LinkMonitor(this@RootDaemonService, book)
                 links = watcher
                 environment = watcher.start()
-                RootDaemonConfig.prepare(this@RootDaemonService, mode, content, book, environment).also { prepared ->
+                RootDaemonConfig.prepare(
+                    this@RootDaemonService, mode, content, book, environment, skipDnsEnhancement = skipDns,
+                ).also { prepared ->
                     val request = org.json.JSONObject(prepared.daemonConfig.readText()).optJSONObject("dnsEnhancement")
-                    if (request != null) RootExtraActions.requireOwnEnhancement(this@RootDaemonService)
+                    if (request != null) {
+                        RootExtraActions.requireOwnEnhancement(this@RootDaemonService)
+                        enhancementRequested = true
+                    }
                 }
             }
             diagnosticsDir = prepared.daemonConfig.parentFile
@@ -243,7 +260,6 @@ class RootDaemonService : Service() {
             stage = "read Root supervisor status"
             var last = ""
             var transitionSince = android.os.SystemClock.elapsedRealtime()
-            var observedResident = false
             while (!stopRequested.get()) {
                 val current = withContext(Dispatchers.IO) {
                     active.status?.takeIf { it.isNotBlank() && it != "null" }
@@ -324,7 +340,9 @@ class RootDaemonService : Service() {
                         stage = "re-evaluate network routes"
                         val candidate = try {
                             withContext(Dispatchers.IO) {
-                                RootDaemonConfig.prepare(this@RootDaemonService, mode, original, watcher.book, next)
+                                RootDaemonConfig.prepare(
+                                    this@RootDaemonService, mode, original, watcher.book, next, skipDnsEnhancement = skipDns,
+                                )
                             }
                         } catch (cancelled: kotlinx.coroutines.CancellationException) {
                             throw cancelled
@@ -439,7 +457,25 @@ class RootDaemonService : Service() {
                 }
                 Settings.startedByUser = false
                 withContext(Dispatchers.IO) { runCatching { Settings.dataStore.flush() } }
-                failure?.let { message -> binder.broadcast { it.onServiceAlert(Alert.StartService.ordinal, message) } }
+                failure?.let { message ->
+                    // The child can report phase=failed before its log has been flushed.
+                    // Read only this session after close. Never obscure cleanup failures.
+                    val conflict = enhancementRequested && !cleanupFailed && !skipDns && !observedResident &&
+                        (RootDiagnostics.isPrivateDnsConflict(message) || withContext(Dispatchers.IO) {
+                            runCatching { RootDiagnostics.isPrivateDnsConflict(RootDiagnostics.failureHint(diagnosticsDir)) }
+                                .getOrDefault(false)
+                        })
+                    if (conflict) {
+                        val target = if (boot || requestedMonitor || Settings.rootScheduleEnabled) {
+                            null
+                        } else {
+                            dnsRetryTarget(mode, profileId)
+                        }
+                        binder.broadcast { it.onServiceAlert(Alert.RootPrivateDnsConflict.ordinal, target) }
+                    } else {
+                        binder.broadcast { it.onServiceAlert(Alert.StartService.ordinal, message) }
+                    }
+                }
                 phaseState.value = ""
                 managing = false
                 status.value = Status.Stopped

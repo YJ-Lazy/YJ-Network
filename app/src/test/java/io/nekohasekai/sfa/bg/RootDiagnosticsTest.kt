@@ -30,6 +30,21 @@ class RootDiagnosticsTest {
     }
 
     @Test
+    fun onlyOffersRetryForPrivateDnsResolverConflicts() {
+        val reason = RootDiagnostics.classify(
+            "DNS enhancement startup failed: stage=prepare reason=CACHE_ERROR stage=read reason=private-dns",
+        )
+        val summary = "phase=stopped component=rules code=start_failed / error network diagnostic $reason / error rules diagnostic"
+        assertTrue(RootDiagnostics.isPrivateDnsConflict(summary))
+        assertTrue(RootDiagnostics.isPrivateDnsConflict("error network diagnostic $reason"))
+        assertFalse(RootDiagnostics.isPrivateDnsConflict(summary.replace("private-dns", "nat64")))
+        assertFalse(RootDiagnostics.isPrivateDnsConflict(summary.replace("private-dns", "private-dns-other")))
+        assertFalse(RootDiagnostics.isPrivateDnsConflict(summary.replace("error network", "warning network")))
+        assertFalse(RootDiagnostics.isPrivateDnsConflict("dns_reason=private-dns"))
+        assertFalse(RootDiagnostics.isPrivateDnsConflict("error rules diagnostic iptables permission_denied"))
+    }
+
+    @Test
     fun doesNotEchoUnknownCoreLog() {
         assertTrue(RootDiagnostics.classify("connected to confidential.example with private token").isEmpty())
     }
