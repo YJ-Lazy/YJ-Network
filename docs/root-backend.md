@@ -3,7 +3,7 @@
 SingBox_YJ uses SFA for its Android UI, profiles, groups, subscriptions, VPN and libbox client. Root mode uses the GPL AsteriskBOX native backend and the root sing-box executable, not the VPN interface. LSPosed and AsteriskEnhance are not required. This is an experimental integration; device verification is required for each mode.
 
 ## Pinned inputs and corresponding source
-- [AsteriskBOX v1.2.7](https://github.com/Asterisk4Magisk/AsteriskBOX/tree/v1.2.6), release universal APK SHA256 2da904b0f83924a1922cc15f557165ed7559958b3c36d8e9115a086d1fea5f90. See upstream GPL-3.0 LICENSE and build scripts for the exact packaged binaries.
+- [AsteriskBOX v1.2.7](https://github.com/Asterisk4Magisk/AsteriskBOX/tree/v1.2.7), release universal APK SHA256 2da904b0f83924a1922cc15f557165ed7559958b3c36d8e9115a086d1fea5f90. See upstream GPL-3.0 LICENSE and build scripts for the exact packaged binaries.
 - [asteriskd](https://github.com/Asterisk4Magisk/asteriskd/tree/v2.5.8), supervisor and owned routing resources.
 - [hev-socks5-tunnel](https://github.com/heiher/hev-socks5-tunnel/tree/74a76b9eca60f34b72f333f8664d353a0c9adf20), 2.21.0 native TUN-to-SOCKS helper (upstream APK includes the AsteriskBOX patches/build recipe).
 - [bpf2socks](https://github.com/Asterisk4Magisk/bpf2socks/tree/v1.2.9), [bpfmatcher](https://github.com/Asterisk4Magisk/bpfmatcher/tree/v1.0.4).
