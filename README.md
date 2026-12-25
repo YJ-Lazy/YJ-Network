@@ -60,7 +60,7 @@ YJ-Network 将原版 VPN 运行环境与新增 Root 运行环境分开维护：
 
 ## 2. Root 后端
 
-YJ-Network 增加了基于 GPL 许可的 [AsteriskBOX](https://github.com/Asterisk4Magisk/AsteriskBOX) 架构的 Root 运行环境。当前集成以 AsteriskBOX v1.2.6 为基础，使用 asteriskd 守护进程、独立构建的 Root CLI 核心，以及所需的原生网络辅助程序。
+YJ-Network 增加了基于 GPL 许可的 [AsteriskBOX](https://github.com/Asterisk4Magisk/AsteriskBOX) 架构的 Root 运行环境。当前集成同步至 AsteriskBOX **v1.2.7**，包含 asteriskd **v2.5.8**、bpf2socks **v1.2.9**、bpfmatcher **v1.0.4**，以及基于 AndroidLibBoxLite 固定提交构建的 Root sing-box **v1.15.0-beta.6-reF1nd**。Root 配置协议使用 schema version 8；hev-socks5-tunnel 继续使用 2.21.0。
 
 Root 模式需要可正常工作的 Root 环境。**Root 后端本身不要求 LSPosed，也不要求安装 AsteriskEnhance。** 独立的 YJ-Network Enhance DNS 模块属于另一项扩展，具体以模块说明为准。
 
@@ -279,7 +279,7 @@ YJ-Network 为远程 sing-box 订阅增加了明确的配置覆写流程。每�
 
 Debug 工作流会优先从本仓库 Releases 恢复经过验证且版本匹配的 libbox.aar。如果不存在匹配核心，只构建缺失的库，并将合并版及各 ABI AAR 连同 SHA256SUMS 发布为永久核心组件 Release。标签记录准确的上游版本、Go/NDK 版本和绑定构建方案。仅修改应用时复用已发布的 VPN AAR。
 
-独立 Root CLI 核心基于固定版本的 AndroidLibBoxLite 源码构建，并启用 Clash API；构建产物同样通过带校验和的版本化组件 Release 复用，不会替换 VPN AAR。核心组件 Release 不等同于应用更新 Release。arm64-v8a 和 universal Debug APK 分别上传，不使用 ZIP 再包装。无需上游项目的签名密钥。
+独立 Root CLI 核心基于固定版本的 AndroidLibBoxLite 源码构建，并启用 Clash API；当前 Root 核心对应 sing-box v1.15.0-beta.6-reF1nd，AsteriskBOX 后端同步至 v1.2.7（asteriskd 配置协议 schema version 8）。构建产物同样通过带校验和的版本化组件 Release 复用，不会替换 VPN AAR。核心组件 Release 不等同于应用更新 Release。arm64-v8a 和 universal Debug APK 分别上传，不使用 ZIP 再包装。无需上游项目的签名密钥。
 
 ### 更新 APP 后找不到 Root 会话
 
@@ -295,6 +295,13 @@ Debug 工作流会优先从本仓库 Releases 恢复经过验证且版本匹配�
 - **模块卡片** 显示服务模式、运行时长、本次已用流量和上传、下载速率。亮屏运行时约每 8 秒更新一次摘要。管理器可能缓存列表，下拉刷新或重新进入列表可查看最近的摘要。
 - **WebUI** 打开模块卡片上的「<>」按钮。页面可见时每秒刷新，还可查看分方向累计流量、入站和出站连接数、核心内存。确认操作时暂停刷新。VPN 和普通代理模式仅供查看，请在 APP 内启停。
 - **统计范围** 仅包含本次本机 sing-box 核心处理的流量。服务重启后重新统计，熄屏时暂停采样。旧 APP、断开管理的 Root 会话或未提供统计的核心会显示提示，缺失值显示为「—」。此功能无需开启动态通知。
+
+### 最近一次 Root 后端同步构建
+
+- 上游基线：AsteriskBOX v1.2.7；asteriskd v2.5.8；bpf2socks v1.2.9；bpfmatcher v1.0.4。
+- Root CLI：sing-box v1.15.0-beta.6-reF1nd，基于固定 AndroidLibBoxLite 提交构建；Root 配置协议 schema version 8。
+- VPN libbox AAR、VPN 运行路径和应用正式版版本号均保持不变。本次仅更新 Root 后端与 Root CLI 依赖。
+- Debug 构建验证通过：GitHub Actions [#67](https://github.com/YJ-Lazy/YJ-Network/actions/runs/51819089738)。已生成 arm64-v8a 与 universal APK 构建产物。该 CI 成功仅代表构建和打包通过，不等同于所有 Root 模式已完成真机回归。
 
 ## Enhance 模块独立发布
 
