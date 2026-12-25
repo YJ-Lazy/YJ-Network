@@ -15,8 +15,8 @@ import sys
 
 FORK = "github.com/reF1nd/sing-tun"
 MODULE = "github.com/sagernet/sing-tun"
-VERSION = "v0.9.7-0.20261211033215-5619dd5e529c"
-BLOB = "031691251e3f417efbac3aeba9c1c354d345a095"
+VERSION = "v0.9.7-0.20261223143127-0413944865b8"
+BLOB = "f9425762b196dc1b161d7225135a9518dda25bcb"
 RECIPE = "clash-api-v2-tun-batch"
 
 GO_HELPERS = r'''
@@ -147,7 +147,7 @@ def transform(text):
     for old, new, count in (
         ('iptablesRun(family.path, "-t", table, "-N", name)', 'family.syjRun("-t", table, "-N", name)', 1),
         ("iptablesRun(b.family.path, ", "b.family.syjRun(", 2),
-        ("iptablesRun(chain.family.path, ", "chain.family.syjRun(", 8),
+        ("iptablesRun(chain.family.path, ", "chain.family.syjRun(", 9),
     ):
         if text.count(old) != count:
             raise ValueError(f"Unexpected upstream call count: {old}")

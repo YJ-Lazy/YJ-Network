@@ -1,4 +1,4 @@
-// Based on AsteriskBOX v1.2.6's root mode/config contracts.
+// Based on AsteriskBOX v1.2.7's root mode/config contracts.
 // SPDX-License-Identifier: GPL-3.0
 package io.nekohasekai.sfa.bg
 
@@ -233,13 +233,13 @@ internal object RootDaemonConfig {
         val helper = when (mode) {
             ServiceMode.ROOT_TUN2SOCKS -> obj(
                 "type" to "hev-socks5-tunnel", "executablePath" to executable("libhev-socks5-tunnel-cli.so"),
-                "socksHost" to "127.0.0.1", "socksPort" to capturePort, "tunnelName" to INTERFACE,
+                "socksHost" to "127.0.0.1", "socksPort" to capturePort, "flowMetadataToken" to "", "tunnelName" to INTERFACE,
                 "mtu" to 1500, "ipv4Address" to "172.19.0.1", "ipv6Address" to if (ipv6 || enhance) "fdfe:dcba:9876::1" else null,
                 "multiQueue" to true, "tcpFastOpen" to true,
                 "tcpReadWriteTimeoutMilliseconds" to 300000, "udpReadWriteTimeoutMilliseconds" to 60000)
             ServiceMode.ROOT_BPF2SOCKS -> obj(
                 "type" to "bpf2socks", "executablePath" to executable("libbpf2socks.so"),
-                "bridgeListenAddress" to "0.0.0.0", "bridgePort" to bridgePort, "socksHost" to "127.0.0.1",
+                "bridgeListenAddress" to "0.0.0.0", "bridgePort" to bridgePort, "socksHost" to "127.0.0.1", "flowMetadataToken" to "",
                 "socksPort" to capturePort, "workerCount" to 0, "tcpBufferSize" to 0, "maxTcpSessions" to 4096,
                 "connectTimeoutMilliseconds" to 10000, "tcpIdleTimeoutMilliseconds" to 0,
                 "udpSocketBufferSize" to 524288, "udpBatchSize" to 32, "maxUdpSessions" to 4096,
@@ -248,13 +248,13 @@ internal object RootDaemonConfig {
             else -> null
         }
         val daemon = obj(
-            "schemaVersion" to 7, "owner" to "asteriskbox", "coreType" to "sing-box", "mode" to wireMode,
+            "schemaVersion" to 8, "owner" to "asteriskbox", "coreType" to "sing-box", "mode" to wireMode,
             "coreExecutablePath" to core, "coreConfigPath" to coreConfig.absolutePath,
             "statePath" to File(dir, "asteriskd.state").absolutePath,
             "logPath" to File(logs, "asteriskd.log").absolutePath,
             "core" to obj("workingDirectory" to work.absolutePath, "readinessTimeoutMilliseconds" to 45000, "ageSecretKey" to null),
             "network" to obj(
-                "enableIpv6" to ipv6, "disableSystemIpv6" to false, "enableLocalDns" to enhance,
+                "enableIpv6" to ipv6, "disableSystemIpv6" to false, "enableFakeIcmp" to false, "enableLocalDns" to enhance,
                 "enableFakeDns" to false, "fakeDnsIpv4Pool" to null, "ignoredInterfaces" to arr(),
                 "virtualInterfaces" to arr(if (mode == ServiceMode.ROOT_TUN2SOCKS) listOf(INTERFACE) else emptyList()),
                 "hotspotInterfaces" to arr(if (mode == ServiceMode.ROOT_EBPF) emptyList() else shared), "proxyPrivateCidrs" to arr(),
@@ -266,7 +266,8 @@ internal object RootDaemonConfig {
                     "bypassUids" to arr(if (coreManaged) emptyList() else listOf(uid)),
                     "directCidrPathV4" to null, "directCidrPathV6" to null)),
             "modeOptions" to obj("transparentPort" to if (mode == ServiceMode.ROOT_TPROXY) capturePort else null,
-                "tunnelName" to if (mode == ServiceMode.ROOT_TUN) INTERFACE else null),
+                "tunnelName" to if (mode == ServiceMode.ROOT_TUN) INTERFACE else null,
+                "commandApiPort" to if (mode == ServiceMode.ROOT_EBPF) apiPort else null),
             "matcher" to null, "helper" to helper,
             "serviceControl" to obj("enabled" to schedule,
                 "schedule" to obj("enabled" to schedule, "startCron" to if (schedule) Settings.rootStartCron.trim() else "",

@@ -11,12 +11,12 @@ import tempfile
 import urllib.request
 import zipfile
 
-TAG = "v1.2.6"
-NAME = "AsteriskBOX_1.2.6-708-universal.apk"
-SHA256 = "bfcf0eec4c90aa0454cea9f3237d9c648389b7269aca00cae9a8f212ef17803b"
+TAG = "v1.2.7"
+NAME = "AsteriskBOX_1.2.7-755-universal.apk"
+SHA256 = "2da904b0f83924a1922cc15f557165ed7559958b3c36d8e9115a086d1fea5f90"
 URL = f"https://github.com/Asterisk4Magisk/AsteriskBOX/releases/download/{TAG}/{NAME}"
-LAUNCHER_REF = "815c1e22032b8fe3e2759e53032a910ec949c776"
-LAUNCHER_BLOB = "e802fec1ff7a5505349e97cf6c749403a4480df3"
+LAUNCHER_REF = "1bd41ef1a0cde644894be6bd932d863c82ee150b"
+LAUNCHER_BLOB = "737573711a553c26d5e9dcd1f75ed3c885dca5ee"
 LAUNCHER_URL = f"https://raw.githubusercontent.com/Asterisk4Magisk/AndroidLibBoxLite/{LAUNCHER_REF}/native/cli/launcher.c"
 ROOT_LIBRARY = "libsyjrootbox.so"
 ROOT_CORE_RECIPE = "clash-api-v2-tun-batch"
