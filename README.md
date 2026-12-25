@@ -2,7 +2,7 @@
 
 **语言 / Language：简体中文 | [English](README_EN.md)**
 
-YJ-Network 是一个基于 sing-box 内核、以官方 sing-box-for-android（SFA）为基础独立维护的 Android 客户端。它不是 SagerNet 官方应用。
+YJ-Network 是一个基于 sing-box 内核、以官方 sing-box-for-android（SFA）与AsteriskBOX为基础独立维护的 Android 客户端。它不是 SagerNet 官方应用。
 
 YJ-Network 保留 SFA 原有的配置管理、配置文件、订阅、代理组和 Android VPN 服务，在此基础上增加独立 Root 运行后端与订阅覆写引擎。项目的核心目标是扩展原有客户端能力，而不是替换原有 VPN 运行路径，也不改变 sing-box 原生配置格式。
 
