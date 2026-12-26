@@ -27,7 +27,10 @@ class TileService : TileService() {
     override fun onStartListening() {
         super.onStartListening()
         listener?.cancel()
-        // StateFlow immediately replays the live state, including on a fast reopen.
+        // Render synchronously from the current process state before collecting
+        // updates. Some OEM SystemUI implementations briefly reuse a stale tile
+        // instance when the notification shade is reopened.
+        render(quickTileState.state.value.phase)
         listener = scope.launch {
             quickTileState.state.collect { render(it.phase) }
         }
