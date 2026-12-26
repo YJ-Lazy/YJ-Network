@@ -152,23 +152,13 @@ class ServiceNotification(private val status: MutableLiveData<Status>, private v
         }
     }
 
-    /**
-     * Stop traffic-rate updates while keeping the foreground service notification
-     * attached. Root mode changes phases without stopping the actual service;
-     * removing the foreground notification here makes some OEM SystemUI builds
-     * intermittently drop the status-bar icon.
-     */
-    fun pauseUpdates() {
+    fun close() {
         closeMeter()
         commandClient.disconnect()
+        ServiceCompat.stopForeground(service, ServiceCompat.STOP_FOREGROUND_REMOVE)
         if (receiverRegistered) {
-            runCatching { service.unregisterReceiver(this) }
+            service.unregisterReceiver(this)
             receiverRegistered = false
         }
-    }
-
-    fun close() {
-        pauseUpdates()
-        ServiceCompat.stopForeground(service, ServiceCompat.STOP_FOREGROUND_REMOVE)
     }
 }

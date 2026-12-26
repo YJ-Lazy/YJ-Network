@@ -308,7 +308,7 @@ class RootDaemonService : Service() {
                         status.value = Status.Started // Resident supervisor stays stoppable.
                         Settings.startedByUser = true
                         keepAlive.running(monitor = scheduled && current != "running")
-                        notification.pauseUpdates()
+                        runCatching { notification.close() }
                         notification.show(getString(R.string.app_name) + " · " + prepared.mode.uppercase(),
                             if (current == "running") R.string.status_started else R.string.yj_schedule_standby)
                         if (current == "running" && !stopRequested.get()) {
@@ -366,7 +366,7 @@ class RootDaemonService : Service() {
                         phaseState.value = "starting"
                         reapply.set(false)
                         status.value = Status.Starting
-                        notification.pauseUpdates()
+                        runCatching { notification.close() }
                         notification.show(getString(R.string.app_name), R.string.status_starting)
                         withContext(Dispatchers.IO) {
                             CommandTarget.setRootServer(null)
