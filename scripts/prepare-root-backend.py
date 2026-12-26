@@ -59,7 +59,7 @@ def build_asteriskd(source_dir, abi, target, output):
     ], check=True)
     if not output.is_file() or output.stat().st_size == 0:
         raise SystemExit(f"asteriskd build failed: {abi}")
-    if not output.read_bytes().startswith(b"\\x7fELF"):
+    if output.read_bytes()[:4] != bytes((127, 69, 76, 70)):
         raise SystemExit(f"Invalid asteriskd ELF: {abi}")
     print(f"Built {abi}/libasteriskd.so from asteriskd {ASTERISKD_REF}")
 
