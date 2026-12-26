@@ -47,6 +47,23 @@ def write_elf(path, data):
         raise SystemExit(f"Invalid ELF: {path}")
     path.write_bytes(data)
 
+def build_asteriskd(source_dir, abi, target, output):
+    sources = sorted(source_dir.rglob("*.c"))
+    if not sources:
+        raise SystemExit("No asteriskd C sources found")
+    clang = BIN / f"{target}26-clang"
+    subprocess.run([
+        str(clang), "-O2", "-flto=full", "-Wall", "-Wextra", "-std=c17",
+        "-fPIE", "-pie", f"-I{source_dir}", "-ldl", "-lz",
+        *map(str, sources), "-o", str(output),
+    ], check=True)
+    if not output.is_file() or output.stat().st_size == 0:
+        raise SystemExit(f"asteriskd build failed: {abi}")
+    if not output.read_bytes().startswith(b"\\x7fELF"):
+        raise SystemExit(f"Invalid asteriskd ELF: {abi}")
+    print(f"Built {abi}/libasteriskd.so from asteriskd {ASTERISKD_REF}")
+
+
 with tempfile.TemporaryDirectory() as tmp:
     tmp = pathlib.Path(tmp)
     asteriskd_source = tmp / "asteriskd"
