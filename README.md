@@ -60,7 +60,7 @@ YJ-Network 将原版 VPN 运行环境与新增 Root 运行环境分开维护：
 
 ## 2. Root 后端
 
-YJ-Network 增加了基于 GPL 许可的 [AsteriskBOX](https://github.com/Asterisk4Magisk/AsteriskBOX) 架构的 Root 运行环境。当前集成同步至 AsteriskBOX **v1.2.7**，包含 asteriskd **v2.5.8**、bpf2socks **v1.2.9**、bpfmatcher **v1.0.4**，以及基于 AndroidLibBoxLite 固定提交构建的 Root sing-box **v1.15.0-beta.6-reF1nd**。Root 配置协议使用 schema version 8；hev-socks5-tunnel 继续使用 2.21.0。
+YJ-Network 增加了基于 GPL 许可的 [AsteriskBOX](https://github.com/Asterisk4Magisk/AsteriskBOX) 架构的 Root 运行环境。当前 Root 后端以 AsteriskBOX **v1.2.7** 为辅助程序基线，asteriskd 已单独同步至 **v2.5.9**（从固定上游源码为四 ABI 编译），bpf2socks **v1.2.9**、bpfmatcher **v1.0.4**，以及基于 AndroidLibBoxLite 固定提交构建的 Root sing-box **v1.15.0-beta.6-reF1nd**。Root 配置协议使用 schema version 8；hev-socks5-tunnel 继续使用 2.21.0。
 
 Root 模式需要可正常工作的 Root 环境。**Root 后端本身不要求 LSPosed，也不要求安装 AsteriskEnhance。** 独立的 YJ-Network Enhance DNS 模块属于另一项扩展，具体以模块说明为准。
 
@@ -298,9 +298,10 @@ Debug 工作流会优先从本仓库 Releases 恢复经过验证且版本匹配�
 
 ### 最近一次 Root 后端同步构建
 
-- 上游基线：AsteriskBOX v1.2.7；asteriskd v2.5.8；bpf2socks v1.2.9；bpfmatcher v1.0.4。
-- Root CLI：sing-box v1.15.0-beta.6-reF1nd，基于固定 AndroidLibBoxLite 提交构建；Root 配置协议 schema version 8。
-- VPN libbox AAR、VPN 运行路径和应用正式版版本号均保持不变。本次仅更新 Root 后端与 Root CLI 依赖。
+- 上游基线：AsteriskBOX v1.2.7（辅助程序基线）；asteriskd v2.5.9（固定源码编译）；bpf2socks v1.2.9；bpfmatcher v1.0.4。
+- Root CLI：sing-box v1.15.0-beta.6-reF1nd，基于固定 AndroidLibBoxLite 提交构建；Root 配置协议 schema version 8，control protocol 2；本次未改变协议结构。
+- asteriskd v2.5.9 改进深度休眠唤醒、事件处理顺序、stop/pause 请求保留、快速唤醒退避及 socket/FD 竞争重试；日志改为脱敏、低噪声诊断。
+- VPN libbox AAR、VPN 运行路径、Root CLI AAR、schema version 和应用正式版版本号均保持不变。本次仅更新 Root 守护进程。
 - Debug 构建验证通过：GitHub Actions [#67](https://github.com/YJ-Lazy/YJ-Network/actions/runs/51819089738)。已生成 arm64-v8a 与 universal APK 构建产物。该 CI 成功仅代表构建和打包通过，不等同于所有 Root 模式已完成真机回归。
 
 ## Enhance 模块独立发布

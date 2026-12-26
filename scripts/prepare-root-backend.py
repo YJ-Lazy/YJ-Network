@@ -12,6 +12,7 @@ import urllib.request
 import zipfile
 
 TAG = "v1.2.7"
+ASTERISKD_REF = "3de66bcf61f5160d07d2a26ece582ef95eba9896"
 NAME = "AsteriskBOX_1.2.7-755-universal.apk"
 SHA256 = "2da904b0f83924a1922cc15f557165ed7559958b3c36d8e9115a086d1fea5f90"
 URL = f"https://github.com/Asterisk4Magisk/AsteriskBOX/releases/download/{TAG}/{NAME}"
@@ -48,6 +49,19 @@ def write_elf(path, data):
 
 with tempfile.TemporaryDirectory() as tmp:
     tmp = pathlib.Path(tmp)
+    asteriskd_source = tmp / "asteriskd"
+    subprocess.run(["git", "init", str(asteriskd_source)], check=True, stdout=subprocess.DEVNULL)
+    subprocess.run(["git", "-C", str(asteriskd_source), "remote", "add", "origin",
+                    "https://github.com/Asterisk4Magisk/asteriskd.git"], check=True)
+    subprocess.run(["git", "-C", str(asteriskd_source), "fetch", "--depth=1", "origin",
+                    ASTERISKD_REF], check=True)
+    subprocess.run(["git", "-C", str(asteriskd_source), "checkout", "--detach", "FETCH_HEAD"],
+                   check=True, stdout=subprocess.DEVNULL)
+    actual_ref = subprocess.check_output(
+        ["git", "-C", str(asteriskd_source), "rev-parse", "HEAD"], text=True
+    ).strip()
+    if actual_ref != ASTERISKD_REF:
+        raise SystemExit(f"asteriskd source revision mismatch: {actual_ref}")
     apk = tmp / NAME
     urllib.request.urlretrieve(URL, apk)
     with apk.open("rb") as f:
@@ -69,8 +83,11 @@ with tempfile.TemporaryDirectory() as tmp:
             output.mkdir(parents=True, exist_ok=True)
             build_control(NDK, abi, output / "libyjcontrol.so")
             for helper in HELPERS:
-                write_elf(output / helper, z.read(f"lib/{abi}/{helper}"))
-                print(f"Staged {abi}/{helper}")
+                if helper == "libasteriskd.so":
+                    build_asteriskd(asteriskd_source, abi, target, output / helper)
+                else:
+                    write_elf(output / helper, z.read(f"lib/{abi}/{helper}"))
+                    print(f"Staged {abi}/{helper}")
             root_library = output / ROOT_LIBRARY
             write_elf(root_library, core.read(f"jni/{abi}/libbox.so"))
             verify_cli_library(root_library)
