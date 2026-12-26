@@ -29,7 +29,7 @@ GUARD = CONTROL.parents[1] / "app/src/main/assets/yj-route-guard.sh"
 WEB = ("index.html", "control.js", "style.css")
 # Pin all extra inputs in the builder, whose digest also keys CI's immutable
 # release recipe and cache. Check this even when runpy restores a cached ZIP.
-CONTROL_SHA256 = "5bc6997030e8181eb238b770e0bda7d414d6dba29b99e2e54657742af7c82633"
+CONTROL_SHA256 = "0417d729168d255d292348d2b31be83072120eed5e0e441cb34e45378a066698"
 def control_digest():
     digest = hashlib.sha256()
     for name in ("yjctl.c", "meter.h", "service.sh", *("webroot/" + n for n in WEB)):
