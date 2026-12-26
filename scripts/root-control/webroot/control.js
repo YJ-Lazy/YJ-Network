@@ -10,7 +10,7 @@ const phases = {validating:'检查配置', acquiring:'准备中', starting:'启�
   running:'运行中', paused:'已暂停', stopped:'定时待机', stopping:'关闭中', failed:'后端异常'};
 const modes = {vpn:'VPN', proxy:'代理', tproxy:'TPROXY', tun:'TUN', tun2socks:'TUN2SOCKS', bpf2socks:'BPF2SOCKS', ebpf:'eBPF'};
 const active = /^active (tun|tproxy|tun2socks|bpf2socks|ebpf) (validating|acquiring|starting|applying-rules|running|stopping|stopped|failed|paused) ([1-9][0-9]{0,9}\.[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})$/;
-let sequence = 0, busy = false, session = null;
+let sequence = 0, busy = false, session = null, forceAvailable = false;
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 function run(command, timeout = 12000) {
@@ -34,6 +34,7 @@ function show(state, title, mode, hint) {
   el('time').textContent = new Date().toTimeString().slice(0,8);
   el('toggle').hidden = !!(session && session.local);
   el('toggle').setAttribute('aria-checked', String(!!session && !!session.token));
+  el('force').hidden = !forceAvailable;
 }
 function lock(value) {
   busy = value;
@@ -41,6 +42,7 @@ function lock(value) {
   el('refresh').disabled = el('settings').disabled = el('check').disabled = value;
   el('repair').disabled = value || !receipt || !session || !!session.local || !!session.token;
   el('copy').disabled = value || !report;
+  el('force').disabled = value;
 }
 function clearAudit() {
   receipt = report = '';
@@ -111,9 +113,10 @@ async function inspect(message = '', automatic = false) {
   if (!match && !(result.ok && lines[0] === 'idle')) {
     if (result.text !== 'unverified') throw new Error('unknown');
     session = null;
+    forceAvailable = true;
     clearAudit();
     renderMeter(null);
-    show('error','无法确认归属','—','可能由其他应用管理。为避免误停，开关已锁定。');
+    show('error','无法确认归属','—','控制接口无法确认归属。紧急停止只匹配 YJ-Network 自身可执行文件及私有会话参数。');
     return;
   }
   const meter = parseMeter(lines[1], match);
@@ -121,6 +124,7 @@ async function inspect(message = '', automatic = false) {
     meter ? {mode:meter.mode, phase:'running', local:true, token:null} : {token:null};
   const same = session && next.token === session.token && next.mode === session.mode && next.phase === session.phase;
   session = next;
+  forceAvailable = false;
   if (!automatic || !same) {
     clearAudit();
     if (match) {
@@ -142,6 +146,13 @@ async function perform(action) {
   catch (_) { failure(); }
   finally { lock(false); }
 }
+el('force').onclick = () => {
+  if (busy || !forceAvailable) return;
+  ++revision; repairing = 'force';
+  el('question').textContent = '紧急强制停止 YJ-Network？';
+  el('detail').textContent = '先发送 SIGTERM；等待超时后，重新核验同一 PID、可执行文件和会话 UUID，才发送 SIGKILL。可能立即中断网络连接。不会按进程名清理其他应用。';
+  el('accept').textContent = '强制停止'; el('confirm').hidden = false; el('toggle').disabled = true;
+};
 el('toggle').onclick = () => {
   if (!session || session.local || busy) return;
   ++revision;
@@ -156,7 +167,19 @@ el('toggle').onclick = () => {
 };
 el('cancel').onclick = () => { el('confirm').hidden = true; lock(false); };
 el('accept').onclick = () => {
-  if (el('confirm').hidden || !session || session.local) return;
+  if (el('confirm').hidden || ((!session || session.local) && repairing !== 'force')) return;
+  if (repairing === 'force') {
+    repairing = false;
+    perform(async () => {
+      el('hint').textContent = '正在核验并停止 YJ-Network 残留守护进程…';
+      const result = await run(ctl + ' force-stop CONFIRM', 22000);
+      await inspect();
+      if (result.ok && result.text === 'closed') { forceAvailable = false; el('hint').textContent = '紧急停止完成：已确认匹配的 YJ-Network 守护进程退出。'; }
+      else { forceAvailable = true; el('hint').textContent = '强制停止未完成或仍有匹配进程，请检查诊断或重启设备。'; }
+      el('force').hidden = !forceAvailable;
+    });
+    return;
+  }
   if (repairing) {
     repairing = false;
     const saved = receipt;
@@ -176,7 +199,10 @@ el('accept').onclick = () => {
       el('hint').textContent = '正在等待守护进程清理网络规则…';
       const result = await run(ctl + ' stop ' + token, 48000);
       if (!result.ok || result.text !== 'closed') {
-        await inspect('未确认原会话已正常关闭。请核对当前状态，网络仍异常时请重启设备。');
+        forceAvailable = true;
+        await inspect('正常停止未完成。可使用下方紧急停止，目标仅限身份匹配的 YJ-Network 守护进程。');
+        forceAvailable = true;
+        el('force').hidden = false;
       } else {
         await inspect();
         if (session && !session.local && !session.token) el('hint').textContent = '已确认守护进程正常退出。';

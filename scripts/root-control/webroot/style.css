@@ -36,3 +36,5 @@ footer{padding:6px 6px 12px}
 #traffic .top{flex-wrap:wrap}
 @media(max-width:360px){main{padding-inline:12px}section,#confirm,#settings{padding:16px}.rates{gap:8px}}
 #toggle[hidden]{display:none}
+
+#force{width:100%;margin-top:10px;background:var(--bg);color:var(--warn);font-weight:650}#force[hidden]{display:none}

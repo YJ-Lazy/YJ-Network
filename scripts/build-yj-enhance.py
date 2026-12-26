@@ -15,8 +15,8 @@ import tempfile
 import zipfile
 
 UPSTREAM_COMMIT = "b15d37f7aab4c4f0785a6e2ee407a315c8459cde"
-VERSION = "yjn-1.6.0"
-VERSION_CODE = "7"
+VERSION = "yjn-1.6.1"
+VERSION_CODE = "8"
 MODULE_ID = "a_yj_network"
 PREVIOUS_ID = "zygisk-next-yj-network-enhance"
 LEGACY_ID = "zygisk-next-singbox-yj-enhance"
@@ -29,7 +29,7 @@ GUARD = CONTROL.parents[1] / "app/src/main/assets/yj-route-guard.sh"
 WEB = ("index.html", "control.js", "style.css")
 # Pin all extra inputs in the builder, whose digest also keys CI's immutable
 # release recipe and cache. Check this even when runpy restores a cached ZIP.
-CONTROL_SHA256 = "cbe9bf19456c57fab7740383ab56c3404bf4c263d23534a8fc6d9ca3033f5727"
+CONTROL_SHA256 = "5bc6997030e8181eb238b770e0bda7d414d6dba29b99e2e54657742af7c82633"
 def control_digest():
     digest = hashlib.sha256()
     for name in ("yjctl.c", "meter.h", "service.sh", *("webroot/" + n for n in WEB)):

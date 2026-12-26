@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0
-// Fixed, local-only client for YJ-Network's pinned asteriskd protocol v2.
-// No process enumeration, signals, rule edits, config reads or arbitrary commands.
+// Fixed local-only controller. Emergency stop only signals processes whose executable
+// and complete argv match this app's private asteriskd session layout.
 #ifndef _GNU_SOURCE
 #define _GNU_SOURCE
 #endif
 #include <errno.h>
 #include <fcntl.h>
+#include <dirent.h>
+#include <signal.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -106,6 +108,32 @@ static int identify(int fd, struct session *s) {
     return len > 0 && len < (ssize_t)sizeof(args) && valid_args(exe, args, (size_t)len, s);
 }
 
+static int report(const char *msg, int rc);
+static int process_session(pid_t pid, struct session *s) {
+ char name[64], exe[1024], args[4096]; snprintf(name,sizeof(name),"/proc/%d/exe",(int)pid);
+ ssize_t len=readlink(name,exe,sizeof(exe)); if(len<=0||len>=(ssize_t)sizeof(exe))return 0; exe[len]=0;
+ const char suffix[]=" (deleted)"; if(len>=(ssize_t)sizeof(suffix)&&!strcmp(exe+len-(sizeof(suffix)-1),suffix))exe[len-(sizeof(suffix)-1)]=0;
+ if(!valid_exe(exe))return 0; snprintf(name,sizeof(name),"/proc/%d/cmdline",(int)pid);
+ int fd=open(name,O_RDONLY|O_CLOEXEC);if(fd<0)return 0;len=read(fd,args,sizeof(args));close(fd);s->pid=(int)pid;
+ return len>0&&len<(ssize_t)sizeof(args)&&valid_args(exe,args,(size_t)len,s);
+}
+static int same_process(pid_t pid,const char *token){struct session s={0};return process_session(pid,&s)&&!strcmp(s.token,token);}
+static int force_stop(void){
+ DIR *proc=opendir("/proc");if(!proc)return report("unknown",1);
+ pid_t pids[32];char tokens[32][56];size_t count=0;struct dirent *e;
+ while((e=readdir(proc))!=NULL){char *end=NULL;long n=strtol(e->d_name,&end,10);if(!end||*end||n<=1||n>2147483647L)continue;
+  struct session s={0};if(!process_session((pid_t)n,&s))continue;
+  if(count==32){closedir(proc);return report("too_many",4);}pids[count]=(pid_t)n;strcpy(tokens[count],s.token);count++;
+ }
+ closedir(proc);if(!count)return report("closed",0);
+ for(size_t i=0;i<count;i++)if(same_process(pids[i],tokens[i]))(void)kill(pids[i],SIGTERM);
+ for(int n=0;n<50;n++){int alive=0;for(size_t i=0;i<count;i++)alive+=same_process(pids[i],tokens[i]);if(!alive)return report("closed",0);usleep(100000);}
+ // Revalidate PID, executable and private session UUID immediately before SIGKILL.
+ for(size_t i=0;i<count;i++)if(same_process(pids[i],tokens[i]))(void)kill(pids[i],SIGKILL);
+ for(int n=0;n<20;n++){int alive=0;for(size_t i=0;i<count;i++)alive+=same_process(pids[i],tokens[i]);if(!alive)return report("closed",0);usleep(100000);}
+ return report("unknown",1);
+}
+
 // One request per connection. Always check the peer of the actual shutdown
 // connection, including the session UUID from the earlier, user-visible probe.
 static int channel(void) {
@@ -176,10 +204,12 @@ static int report(const char *msg, int rc) { puts(msg); return rc; }
 int main(int argc, char **argv) {
     if (geteuid() != 0) return report("unknown", 1);
     int stop = argc == 3 && !strcmp(argv[1],"stop");
+    int force = argc == 3 && !strcmp(argv[1],"force-stop") && !strcmp(argv[2],"CONFIRM");
     int summary = argc == 2 && !strcmp(argv[1], "card");
     int telemetry = summary || (argc == 2 && !strcmp(argv[1], "live"));
-    if (!stop && !telemetry && !(argc == 2 && !strcmp(argv[1],"status"))) return report("unknown", 1);
-    alarm(stop ? 45 : 9);
+    if (!stop && !force && !telemetry && !(argc == 2 && !strcmp(argv[1],"status"))) return report("unknown", 1);
+    alarm(stop ? 45 : force ? 18 : 9);
+    if (force) return force_stop();
     struct session s = {0};
     enum state state = probe(&s);
     if (telemetry) return live(state, &s, summary);
