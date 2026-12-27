@@ -170,6 +170,22 @@ struct force_target {
     unsigned long long started;
     char exe[1024];
 };
+static int root_uid(pid_t pid) {
+    char path[64], line[256];
+    snprintf(path, sizeof(path), "/proc/%d/status", (int)pid);
+    FILE *file = fopen(path, "re");
+    if (!file) return 0;
+    int found = 0;
+    while (fgets(line, sizeof(line), file)) {
+        unsigned int real, effective, saved, filesystem;
+        if (sscanf(line, "Uid:\t%u\t%u\t%u\t%u", &real, &effective, &saved, &filesystem) == 4) {
+            found = real == 0 && effective == 0 && saved == 0 && filesystem == 0;
+            break;
+        }
+    }
+    fclose(file);
+    return found;
+}
 static int force_target_alive(const struct force_target *t) {
     char path[64], exe[1024];
     if (!root_uid(t->pid) || process_start_time(t->pid) != t->started) return 0;
