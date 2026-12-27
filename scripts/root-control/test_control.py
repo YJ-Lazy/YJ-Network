@@ -187,6 +187,15 @@ static int meter_socket(void) {
                 self.assertEqual(self.call('stop',TOKEN,mode=mode,phase=phase),
                                  (0,'closed',['status','shutdown']))
 
+    def test_other_asteriskbox_package_is_recognized(self):
+        package = "org.example.asteriskbox"
+        exe = f"/data/app/~~random==/{package}-release==/lib/arm64/libasteriskd.so"
+        config = f"/data/user/0/{package}/files/asteriskbox/session-{SESSION}/asteriskd.json"
+        self.fixture(exe=exe, config=config)
+        self.assertEqual(self.call('status'), (0, f'active tproxy running {TOKEN}', ['status']))
+        self.fixture(exe=exe, config=CONFIG)
+        self.assertEqual(self.call('status'), (2, 'unverified', []))
+
     def test_replaced_apk(self):
         self.fixture(deleted=True)
         self.assertEqual(self.call('stop',TOKEN),(0,'closed',['status','shutdown']))
