@@ -130,15 +130,6 @@ static int identify(int fd, struct session *s) {
 }
 
 static int report(const char *msg, int rc);
-static int process_session(pid_t pid, struct session *s) {
- char name[64], exe[1024], package[256], args[4096]; snprintf(name,sizeof(name),"/proc/%d/exe",(int)pid);
- ssize_t len=readlink(name,exe,sizeof(exe)); if(len<=0||len>=(ssize_t)sizeof(exe))return 0; exe[len]=0;
- const char suffix[]=" (deleted)"; if(len>=(ssize_t)sizeof(suffix)&&!strcmp(exe+len-(sizeof(suffix)-1),suffix))exe[len-(sizeof(suffix)-1)]=0;
- if(!valid_exe(exe,package,sizeof(package)))return 0; snprintf(name,sizeof(name),"/proc/%d/cmdline",(int)pid);
- int fd=open(name,O_RDONLY|O_CLOEXEC);if(fd<0)return 0;len=read(fd,args,sizeof(args));close(fd);s->pid=(int)pid;
- return len>0&&len<(ssize_t)sizeof(args)&&valid_args(exe,package,args,(size_t)len,s);
-}
-static int same_process(pid_t pid,const char *token){struct session s={0};return process_session(pid,&s)&&!strcmp(s.token,token);}
 // Emergency stop covers root-owned proxy cores from any app, not only
 // YJ-Network/AsteriskBOX. Match exact executable basenames and revalidate
 // effective UID, executable path and kernel start-time before each signal.
