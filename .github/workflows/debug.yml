@@ -1,0 +1,636 @@
+name: Build APKs and publish official releases
+on:
+  workflow_dispatch:
+    inputs:
+      publish_release:
+        description: 'Publish an official signed release (otherwise Debug only)'
+        type: boolean
+        default: false
+      debug_signing:
+        description: 'Explicitly allow temporary Debug signing for a Release build'
+        type: boolean
+        default: false
+      apk_notes:
+        description: 'APK changes (or explicitly state unchanged)'
+        type: string
+        default: ''
+      module_notes:
+        description: 'Enhancement module changes (or explicitly state unchanged)'
+        type: string
+        default: ''
+      core_notes:
+        description: 'VPN and Root core changes (or explicitly state unchanged)'
+        type: string
+        default: ''
+  push:
+    branches: [dev]
+    paths:
+      - 'app/**'
+      - 'gradle/**'
+      - 'gradle.properties'
+      - 'build.gradle.kts'
+      - 'settings.gradle.kts'
+      - 'version.properties'
+      - 'scripts/prepare-root-backend.py'
+      - 'scripts/patch-root-tun.py'
+      - 'scripts/build-yj-enhance.py'
+      - '.github/workflows/debug.yml'
+      - 'scripts/prepare-release.py'
+      - 'release-notes/**'
+permissions:
+  contents: read
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: false
+env:
+  PUBLISH_RELEASE: ${{ (github.event_name == 'workflow_dispatch' && inputs.publish_release) || (github.event_name == 'push' && github.ref == 'refs/heads/dev' && (startsWith(github.event.head_commit.message, '[publish-release] ') || startsWith(github.event.head_commit.message, '[publish-release-debug] '))) }}
+  SYJ_RELEASE_DEBUG_SIGNING: ${{ (github.event_name == 'workflow_dispatch' && inputs.publish_release && inputs.debug_signing) || (github.event_name == 'push' && github.ref == 'refs/heads/dev' && startsWith(github.event.head_commit.message, '[publish-release-debug] ')) }}
+  CORE_VERSION: v1.15.0-alpha.18
+  CORE_REF: d23e153a336c860df9c918ee823b22ce1f94bc38
+  GO_VERSION: '1.27.4'
+  NDK_VERSION: r28
+  LIBBOX_RECIPE: api24-v1
+  ROOT_CORE_REF: 1bd41ef1a0cde644894be6bd932d863c82ee150b
+  ROOT_CORE_RECIPE: clash-api-v3-tun-batch-singffi
+  ROOT_CORE_NDK: '28.2.13676358'
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Assign application build version
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          base_version="$(sed -n 's/^VERSION_NAME=//p' version.properties)"
+          base_run=30
+          base_code="$(sed -n 's/^VERSION_CODE=//p' version.properties)"
+          run="$GITHUB_RUN_NUMBER"
+          delta=$((run > base_run ? run - base_run : 0))
+          version_code=$((base_code + delta))
+          version="$base_version"
+          if [[ "$PUBLISH_RELEASE" != true ]]; then
+            stable_metadata="$(gh release download "v$base_version" --repo "$GITHUB_REPOSITORY" --pattern YJ-Network-version-metadata.json --output - 2>/dev/null || gh release download "v$base_version" --repo "$GITHUB_REPOSITORY" --pattern SingBox_YJ-version-metadata.json --output - 2>/dev/null || true)"
+          stable_run="$(printf '%s' "$stable_metadata" | jq -er '.build_run_number | select(type == "number" and . > 0)' || true)"
+            [[ "$stable_run" =~ ^[0-9]+$ ]] || stable_run="$base_run"
+            suffix=$((run > stable_run ? run - stable_run : 1))
+            if [[ "$base_version" =~ ^(1\.15\.[0-9]+)\.([0-9]+)$ ]]; then
+              version="${BASH_REMATCH[1]}.$((BASH_REMATCH[2] + suffix))"
+            else
+              version="$base_version.$suffix"
+            fi
+          fi
+          sed -i "s/^VERSION_NAME=.*/VERSION_NAME=$version/;s/^VERSION_CODE=.*/VERSION_CODE=$version_code/" version.properties
+          printf 'App version: %s (%s)\n' "$version" "$version_code" >> "$GITHUB_STEP_SUMMARY"
+      - name: Check official release requirements
+        if: env.PUBLISH_RELEASE == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          RELEASE_LOCAL_PROPERTIES_BASE64: ${{ secrets.RELEASE_LOCAL_PROPERTIES_BASE64 }}
+          APK_NOTES: ${{ inputs.apk_notes }}
+          MODULE_NOTES: ${{ inputs.module_notes }}
+          CORE_NOTES: ${{ inputs.core_notes }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF" == refs/heads/dev ]] || { echo "Official release must be built from dev"; exit 1; }
+          APP_RELEASE_TAG="$(python3 scripts/prepare-release.py preflight)"
+          if [[ "$SYJ_RELEASE_DEBUG_SIGNING" == true ]]; then
+            echo "::warning::Release variant with temporary Android Debug signing explicitly requested. Not a production signing key."
+          else
+            [[ -n "$RELEASE_KEYSTORE_BASE64" && -n "$RELEASE_LOCAL_PROPERTIES_BASE64" ]] || {
+              echo "Configure RELEASE_KEYSTORE_BASE64 and RELEASE_LOCAL_PROPERTIES_BASE64 first"
+              exit 1
+            }
+          fi
+          if gh release view "$APP_RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            test "$(gh release view "$APP_RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" == true || {
+              echo "Refusing to overwrite an existing published app release"
+              exit 1
+            }
+          fi
+      - name: Restore versioned libbox from Releases
+        id: restore
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="core-$CORE_VERSION-$CORE_REF-go$GO_VERSION-$NDK_VERSION-$LIBBOX_RECIPE"
+          echo "CORE_RELEASE_TAG=$tag" >> "$GITHUB_ENV"
+          mkdir -p app/libs
+          ready=false
+          if gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern libbox.aar --pattern SHA256SUMS --dir app/libs; then
+            if (cd app/libs && grep '  libbox\.aar$' SHA256SUMS | sha256sum -c -) && unzip -tq app/libs/libbox.aar; then
+              ready=true
+            fi
+          fi
+          if [[ "$ready" == false ]]; then
+            rm -f app/libs/libbox.aar app/libs/SHA256SUMS
+            if [[ "$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2>/dev/null || true)" == false ]]; then
+              echo "Existing published core release failed verification; refusing to replace it."
+              exit 1
+            fi
+          else
+            echo "Reusing published core $tag; no native compilation required."
+          fi
+          echo "ready=$ready" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        if: steps.restore.outputs.ready != 'true'
+        with:
+          repository: SagerNet/sing-box
+          ref: ${{ env.CORE_REF }}
+          fetch-depth: 0
+          path: core
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        if: steps.restore.outputs.ready != 'true'
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: nttld/setup-ndk@v1
+        id: ndk
+        with:
+          ndk-version: ${{ env.NDK_VERSION }}
+      - name: Recover initial successful core build
+        if: steps.restore.outputs.ready != 'true' && env.CORE_REF == 'fcb5e9cd7eff1c0db45843c2e446783df2f7683e' && env.GO_VERSION == '1.27.4' && env.NDK_VERSION == 'r28' && env.LIBBOX_RECIPE == 'api24-v1'
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48238353711
+          pattern: libbox-*
+          path: core/libbox-inputs
+          merge-multiple: true
+      - name: Compile missing core architectures
+        if: steps.restore.outputs.ready != 'true'
+        working-directory: core
+        env:
+          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          installed=false
+          for arch in 386 amd64 arm arm64; do
+            aar="libbox-inputs/$arch/libbox.aar"
+            if [[ -s "$aar" ]] && unzip -tq "$aar" >/dev/null; then
+              echo "Reusing $arch from initial successful build"
+              continue
+            fi
+            if [[ "$installed" == false ]]; then
+              make lib_install
+              export PATH="$PATH:$(go env GOPATH)/bin"
+              installed=true
+            fi
+            go run ./cmd/internal/build_libbox -target android -platform "android/$arch"
+            mkdir -p "libbox-inputs/$arch"
+            mv libbox.aar "$aar"
+          done
+      - name: Merge and validate core
+        if: steps.restore.outputs.ready != 'true'
+        working-directory: core
+        shell: bash
+        run: |
+          set -euo pipefail
+          go run ./cmd/internal/merge_aar -output libbox.aar libbox-inputs/*/libbox.aar
+          mkdir -p ../core-release ../app/libs
+          cp libbox.aar ../core-release/libbox.aar
+          for arch in 386 amd64 arm arm64; do
+            cp "libbox-inputs/$arch/libbox.aar" "../core-release/libbox-$arch.aar"
+          done
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          abis = {"386":"x86", "amd64":"x86_64", "arm":"armeabi-v7a", "arm64":"arm64-v8a"}
+          for file in Path("../core-release").glob("*.aar"):
+              with zipfile.ZipFile(file) as z:
+                  assert z.testzip() is None, file
+                  names = z.namelist()
+                  assert "classes.jar" in names, file
+                  expected = list(abis.values()) if file.name == "libbox.aar" else [abis[file.stem.removeprefix("libbox-")]]
+                  for abi in expected:
+                      assert any(n.startswith("jni/"+abi+"/") and n.endswith(".so") for n in names), (file, abi)
+          PY
+          (cd ../core-release && sha256sum *.aar > SHA256SUMS)
+          cp ../core-release/libbox.aar ../app/libs/
+      - name: Publish permanent core release
+        if: steps.restore.outputs.ready != 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="$CORE_RELEASE_TAG"
+          cat > core-release/notes.md <<EOF
+          Prebuilt Android libbox for YJ-Network.
+
+          Upstream core: $CORE_VERSION
+          Source commit: $CORE_REF
+          Go: $GO_VERSION; NDK: $NDK_VERSION; recipe: $LIBBOX_RECIPE
+
+          libbox.aar contains all four Android ABIs. Individual architecture AARs and SHA256SUMS are also provided.
+          This is a core-library release, not a signed Android application release.
+          Upstream source: https://github.com/SagerNet/sing-box/tree/$CORE_REF
+          EOF
+          if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title "YJ-Network Core $CORE_VERSION ($LIBBOX_RECIPE)" --notes-file core-release/notes.md
+          fi
+          test "$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" == true
+          gh release upload "$tag" --repo "$GITHUB_REPOSITORY" core-release/*.aar core-release/SHA256SUMS --clobber
+          gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --latest=false
+          echo "[Published core release](https://github.com/$GITHUB_REPOSITORY/releases/tag/$tag)" >> "$GITHUB_STEP_SUMMARY"
+      - name: Restore versioned Root CLI core
+        id: root-core
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="root-core-$ROOT_CORE_REF-go$GO_VERSION-ndk$ROOT_CORE_NDK-$ROOT_CORE_RECIPE"
+          echo "ROOT_CORE_TAG=$tag" >> "$GITHUB_ENV"
+          mkdir -p root-core-release
+          ready=false
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft > root-core-release/draft.txt; then
+            if [[ "$(cat root-core-release/draft.txt)" == false ]]; then
+              gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern root-libbox.aar --pattern SHA256SUMS --pattern build-info.json --dir root-core-release
+              (cd root-core-release && sha256sum -c SHA256SUMS)
+              unzip -tq root-core-release/root-libbox.aar
+              ready=true
+              echo "Reusing verified Root CLI core $tag"
+            fi
+          fi
+          echo "ready=$ready" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        if: steps.root-core.outputs.ready != 'true'
+        with:
+          repository: Asterisk4Magisk/AndroidLibBoxLite
+          ref: ${{ env.ROOT_CORE_REF }}
+          path: root-core-source
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        if: steps.root-core.outputs.ready != 'true'
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: false
+      - uses: actions/setup-java@v5
+        if: steps.root-core.outputs.ready != 'true'
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Set up Android SDK for Root core
+        if: steps.root-core.outputs.ready != 'true'
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+          log-accepted-android-sdk-licenses: false
+      - name: Set up Kotlin compiler for Root core
+        if: steps.root-core.outputs.ready != 'true'
+        working-directory: ${{ runner.temp }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 https://github.com/JetBrains/kotlin/releases/download/v2.4.10/kotlin-compiler-2.4.10.zip -o kotlin.zip
+          echo '473dd66c7a3ef4b182065b3da670466c1bf2773a9dbb0ed8b33a39fe9d4f876d  kotlin.zip' | sha256sum -c -
+          unzip -q kotlin.zip
+          echo "$PWD/kotlinc/bin" >> "$GITHUB_PATH"
+          echo "KOTLIN_HOME=$PWD/kotlinc" >> "$GITHUB_ENV"
+      - name: Compile isolated Root core with Clash API
+        if: steps.root-core.outputs.ready != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          command -v sdkmanager >/dev/null || { echo '::error::Android SDK command-line tools not available'; exit 1; }
+          sdkmanager "platforms;android-37.0" "build-tools;37.0.0" "ndk;$ROOT_CORE_NDK"
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/$ROOT_CORE_NDK"
+          test -d "$ANDROID_NDK_HOME"
+          test "$(git -C root-core-source rev-parse HEAD)" == "$ROOT_CORE_REF"
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("root-core-source/build_tags.txt")
+          tags = p.read_text().strip().split(",")
+          assert "with_clash_api" not in tags
+          p.write_text(",".join(tags + ["with_clash_api"]) + "\n")
+          PY
+          export SOURCE_DATE_EPOCH="$(git -C root-core-source show -s --format=%ct HEAD)"
+          python3 scripts/patch-root-tun.py root-core-source/scripts/build_shared.py
+          python3 root-core-source/scripts/build_shared.py --output "$PWD/root-core-release/root-libbox.aar" --work-dir "$PWD/root-core-work"
+          python3 - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+          p = Path("root-core-work/build-info.json")
+          info = json.loads(p.read_text())
+          info["syj_recipe"] = os.environ["ROOT_CORE_RECIPE"]
+          info["syj_tun_patch_sha256"] = hashlib.sha256(Path("scripts/patch-root-tun.py").read_bytes()).hexdigest()
+          p.write_text(json.dumps(info, indent=2) + "\n")
+          PY
+          cp root-core-work/build-info.json root-core-release/
+      - name: Verify Root core feature manifest
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os, zipfile
+          from pathlib import Path
+          p = Path("root-core-release")
+          info = json.loads((p / "build-info.json").read_text())
+          assert info["core"] == "v1.15.0-beta.6-reF1nd", info["core"]
+          assert "with_clash_api" in info["tags"].split(",")
+          assert info["syj_recipe"] == os.environ["ROOT_CORE_RECIPE"]
+          assert info["syj_tun_patch_sha256"] == hashlib.sha256(Path("scripts/patch-root-tun.py").read_bytes()).hexdigest()
+          assert set(info["abis"]) == {"arm", "arm64", "386", "amd64"}
+          with zipfile.ZipFile(p / "root-libbox.aar") as z:
+              assert z.testzip() is None
+              for abi in ("arm64-v8a", "armeabi-v7a", "x86", "x86_64"):
+                  with z.open(f"jni/{abi}/libbox.so") as f:
+                      assert f.read(4) == b"\x7fELF"
+          PY
+      - name: Restore pinned AsteriskBOX Root backend
+        env:
+          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
+        run: python3 scripts/prepare-root-backend.py
+      - name: Publish permanent Root CLI core
+        if: steps.root-core.outputs.ready != 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="$ROOT_CORE_TAG"
+          (cd root-core-release && sha256sum root-libbox.aar build-info.json > SHA256SUMS)
+          if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title "YJ-Network Root CLI core ($ROOT_CORE_RECIPE)" --notes "Independent Root core, with Clash API. AndroidLibBoxLite source: https://github.com/Asterisk4Magisk/AndroidLibBoxLite/tree/$ROOT_CORE_REF ; build_tags.txt adds with_clash_api. Root TUN chain batching patch: https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/scripts/patch-root-tun.py . Go $GO_VERSION; NDK $ROOT_CORE_NDK. Not an app update."
+          fi
+          test "$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" == true
+          gh release upload "$tag" --repo "$GITHUB_REPOSITORY" root-core-release/root-libbox.aar root-core-release/build-info.json root-core-release/SHA256SUMS --clobber
+          gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease --latest=false
+          echo "[Permanent Root core](https://github.com/$GITHUB_REPOSITORY/releases/tag/$tag)" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/setup-java@v5
+        if: steps.root-core.outputs.ready != 'true'
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Restore permanent versioned Enhance module
+        id: enhance-release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p enhance-release app/src/main/assets/enhance
+          # Read the authoritative version, versionCode and upstream revision from the builder.
+          python3 - <<'PY'
+          import hashlib, os, pathlib, re, runpy
+          p = pathlib.Path("scripts/build-yj-enhance.py")
+          m = runpy.run_path(str(p))
+          version, code, ref = m["VERSION"], m["VERSION_CODE"], m["UPSTREAM_COMMIT"]
+          assert re.fullmatch(r"yjn-[0-9]+\.[0-9]+\.[0-9]+", version), version
+          assert re.fullmatch(r"[1-9][0-9]*", code), code
+          assert re.fullmatch(r"[0-9a-f]{40}", ref), ref
+          with open(os.environ["GITHUB_ENV"], "a") as f:
+              for key, value in {"ENHANCE_VERSION": version, "ENHANCE_VERSION_CODE": code,
+                                 "ENHANCE_UPSTREAM_REF": ref, "ENHANCE_TAG": f"enhance-{version}-{code}"}.items():
+                  f.write(f"{key}={value}\n")
+          pathlib.Path("enhance-recipe.expected").write_text(
+              f"version={version}\nversionCode={code}\nupstream={ref}\n"
+              f"builderSHA256={hashlib.sha256(p.read_bytes()).hexdigest()}\n"
+              f"ndk={os.environ['NDK_VERSION']}\nsdkBuildTools=37.0.0\n")
+          PY
+          # GITHUB_ENV takes effect only for later steps.
+          tag="$(sed -n 's/^ENHANCE_TAG=//p' "$GITHUB_ENV" | tail -n 1)"
+          ready=false
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft > enhance-release/draft.txt; then
+            if [[ "$(cat enhance-release/draft.txt)" == false ]]; then
+              gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern yj-network-enhance.zip --pattern SHA256SUMS --pattern recipe.txt --dir enhance-release
+              cmp enhance-recipe.expected enhance-release/recipe.txt || {
+                echo "::error::Enhance source or build recipe changed. Increment module VERSION and VERSION_CODE before building."
+                exit 1
+              }
+              (cd enhance-release && sha256sum -c SHA256SUMS)
+              cp enhance-release/yj-network-enhance.zip app/src/main/assets/enhance/
+              ready=true
+              echo "Reusing permanent Enhance module $tag; no module build or upload."
+            fi
+          fi
+          echo "ready=$ready" >> "$GITHUB_OUTPUT"
+      - name: Recover existing compiled module for first publication
+        id: enhance-cache
+        if: steps.enhance-release.outputs.ready != 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: app/src/main/assets/enhance/yj-network-enhance.zip
+          key: yjn-enhance-r28-sdk37-${{ hashFiles('scripts/build-yj-enhance.py') }}
+      - name: Checkout pinned enhancement source
+        if: steps.enhance-release.outputs.ready != 'true' && steps.enhance-cache.outputs.cache-hit != 'true'
+        uses: actions/checkout@v5
+        with:
+          repository: Asterisk4Magisk/AsteriskEnhance
+          ref: ${{ env.ENHANCE_UPSTREAM_REF }}
+          path: enhance-upstream
+          persist-credentials: false
+      - name: Check SDK build tools for module
+        id: enhance-sdk
+        if: steps.enhance-release.outputs.ready != 'true' && steps.enhance-cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          if [[ -x "$ANDROID_HOME/build-tools/37.0.0/aidl" ]]; then
+            echo 'ready=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'ready=false' >> "$GITHUB_OUTPUT"
+          fi
+      - name: Set up Android SDK for module
+        if: steps.enhance-release.outputs.ready != 'true' && steps.enhance-cache.outputs.cache-hit != 'true' && steps.enhance-sdk.outputs.ready != 'true'
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+          log-accepted-android-sdk-licenses: false
+      - name: Install module SDK build tools
+        if: steps.enhance-release.outputs.ready != 'true' && steps.enhance-cache.outputs.cache-hit != 'true' && steps.enhance-sdk.outputs.ready != 'true'
+        run: sdkmanager "build-tools;37.0.0"
+      - name: Build dedicated YJ-Network Enhance
+        if: steps.enhance-release.outputs.ready != 'true' && steps.enhance-cache.outputs.cache-hit != 'true'
+        shell: bash
+        env:
+          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
+        run: |
+          python3 scripts/build-yj-enhance.py --source enhance-upstream --ndk "$ANDROID_NDK_HOME" --sdk "$ANDROID_HOME" --output app/src/main/assets/enhance/yj-network-enhance.zip
+      - name: Verify embedded module
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import os, runpy, zipfile
+          m = runpy.run_path("scripts/build-yj-enhance.py")
+          with zipfile.ZipFile("app/src/main/assets/enhance/yj-network-enhance.zip") as z:
+              assert z.testzip() is None
+              assert len(z.namelist()) == len(set(z.namelist()))
+              p = dict(line.split("=", 1) for line in z.read("module.prop").decode().splitlines() if "=" in line)
+              assert p["id"] == m["MODULE_ID"] == "a_yj_network"
+              assert p["name"] == "YJ-Network Enhance"
+              assert f"package={m['APP_ID']}" in z.read("keepalive.prop").decode().splitlines()
+              assert m["APP_ID"] in z.read("action.sh").decode()
+              for key in ("ORIGINAL_ID", "LEGACY_ID", "PREVIOUS_ID"):
+                  assert m[key] in z.read("customize.sh").decode()
+                  assert m[key] in z.read("post-fs-data.sh").decode()
+              assert f"modid={p['id']}" in z.read("service.sh").decode().splitlines()
+              for helper in ("yjctl", "yj-route-guard.sh"):
+                  assert f"/data/adb/modules/{p['id']}/{helper}" in z.read("webroot/control.js").decode()
+              assert p["version"] == os.environ["ENHANCE_VERSION"]
+              assert p["versionCode"] == os.environ["ENHANCE_VERSION_CODE"]
+              for abi in m["ABIS"]:
+                  for name in ("libasterisk_enhance.so", "libae_resolver29.so"):
+                      with z.open(f"lib/{abi}/{name}") as f:
+                          assert f.read(4) == b"\x7fELF"
+                  assert z.read(f"lib/{abi}/runtime-identity.prop")
+              assert z.read("LICENSE")
+              assert m["UPSTREAM_COMMIT"] in z.read("SOURCE.txt").decode()
+          PY
+      - name: Publish Enhance module once per version
+        if: steps.enhance-release.outputs.ready != 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="$ENHANCE_TAG"
+          cp app/src/main/assets/enhance/yj-network-enhance.zip enhance-release/
+          cp enhance-recipe.expected enhance-release/recipe.txt
+          (cd enhance-release && sha256sum yj-network-enhance.zip recipe.txt > SHA256SUMS)
+          if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title "YJ-Network Enhance $ENHANCE_VERSION ($ENHANCE_VERSION_CODE)" --notes "DNS enhancement and optional foreground service recovery for YJ-Network. Requires Zygisk Next. Module ID a_yj_network. Stop the service, remove earlier YJ-Network Enhance (through yjn-1.5.0), SingBox YJ Enhance or AsteriskEnhance and reboot before installing. Reboot again after installation. Upstream: $ENHANCE_UPSTREAM_REF"
+          fi
+          test "$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" == true
+          test "$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json targetCommitish --jq .targetCommitish)" == "$GITHUB_SHA" || {
+            echo "::error::Existing Enhance draft targets another commit; review or remove the draft before retrying."
+            exit 1
+          }
+          gh release upload "$tag" --repo "$GITHUB_REPOSITORY" enhance-release/yj-network-enhance.zip enhance-release/SHA256SUMS enhance-release/recipe.txt --clobber
+          gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease --latest=false
+          echo "[Permanent Enhance module](https://github.com/$GITHUB_REPOSITORY/releases/tag/$tag)" >> "$GITHUB_STEP_SUMMARY"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Assemble Debug
+        if: env.PUBLISH_RELEASE != 'true'
+        env:
+          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon :app:testOtherDebugUnitTest :app:assembleOtherDebug
+      - name: Prepare standalone APK files
+        if: env.PUBLISH_RELEASE != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          mkdir -p dist-apk
+          arm64=(app/build/outputs/apk/other/debug/*arm64-v8a*.apk)
+          universal=(app/build/outputs/apk/other/debug/*universal*.apk)
+          [[ ${#arm64[@]} -eq 1 && ${#universal[@]} -eq 1 ]]
+          cp "${arm64[0]}" "dist-apk/YJ-Network-debug-arm64-v8a-${GITHUB_RUN_NUMBER}.apk"
+          cp "${universal[0]}" "dist-apk/YJ-Network-debug-universal-${GITHUB_RUN_NUMBER}.apk"
+      - name: Upload arm64-v8a APK (without ZIP)
+        if: env.PUBLISH_RELEASE != 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          path: dist-apk/YJ-Network-debug-arm64-v8a-${{ github.run_number }}.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
+          overwrite: true
+      - name: Upload universal APK (without ZIP)
+        if: env.PUBLISH_RELEASE != 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          path: dist-apk/YJ-Network-debug-universal-${{ github.run_number }}.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
+          overwrite: true
+      - name: Assemble signed official APKs
+        if: env.PUBLISH_RELEASE == 'true'
+        shell: bash
+        env:
+          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          LOCAL_PROPERTIES: ${{ secrets.RELEASE_LOCAL_PROPERTIES_BASE64 }}
+        run: |
+          set -euo pipefail
+          umask 077
+          trap 'rm -f app/release.keystore' EXIT
+          if [[ "$SYJ_RELEASE_DEBUG_SIGNING" == true ]]; then
+            unset LOCAL_PROPERTIES
+            mkdir -p "$HOME/.android"
+            if [[ ! -s "$HOME/.android/debug.keystore" ]]; then
+              keytool -genkeypair -keystore "$HOME/.android/debug.keystore" -storetype JKS \
+                -storepass android -keypass android -alias androiddebugkey -keyalg RSA \
+                -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US" -noprompt
+            fi
+          else
+            printf '%s' "$RELEASE_KEYSTORE_BASE64" | base64 --decode > app/release.keystore
+            test -s app/release.keystore
+          fi
+          chmod +x gradlew
+          ./gradlew --no-daemon :app:assembleOtherRelease
+      - name: Collect verified release assets
+        if: env.PUBLISH_RELEASE == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APK_NOTES: ${{ inputs.apk_notes }}
+          MODULE_NOTES: ${{ inputs.module_notes }}
+          CORE_NOTES: ${{ inputs.core_notes }}
+        run: |
+          set -euo pipefail
+          mkdir -p release-core
+          gh release download "$CORE_RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
+            --pattern 'libbox*.aar' --pattern SHA256SUMS --dir release-core
+          (cd release-core && sha256sum -c SHA256SUMS)
+          cmp release-core/libbox.aar app/libs/libbox.aar
+          python3 scripts/prepare-release.py collect
+          apksigner="$ANDROID_HOME/build-tools/37.0.0/apksigner"
+          if [[ ! -x "$apksigner" ]]; then
+            apksigner="$(find "$ANDROID_HOME/build-tools" -maxdepth 2 -name apksigner -type f | sort -V | tail -n 1)"
+          fi
+          test -x "$apksigner"
+          expected_cert=""
+          for apk in release-assets/*.apk; do
+            report="$("$apksigner" verify --verbose --print-certs "$apk")"
+            printf '%s\n' "$report"
+            cert="$(printf '%s\n' "$report" | grep 'certificate SHA-256 digest:')"
+            [[ -n "$cert" ]]
+            if [[ -z "$expected_cert" ]]; then expected_cert="$cert"; else test "$expected_cert" == "$cert"; fi
+          done
+          (cd release-assets && sha256sum -c SHA256SUMS)
+          printf '\n### APK 签名证书 SHA-256\n\n%s\n' "$expected_cert" >> release-notes.md
+      - name: Publish complete official release
+        if: env.PUBLISH_RELEASE == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="$APP_RELEASE_TAG"
+          if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+              --draft --title "YJ-Network $tag" --notes-file release-notes.md
+          fi
+          test "$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" == true
+          # Refuse to reuse a draft pointing to a different commit.
+          target="$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json targetCommitish --jq .targetCommitish)"
+          test "$target" == "$GITHUB_SHA"
+          gh release upload "$tag" --repo "$GITHUB_REPOSITORY" release-assets/* --clobber
+          gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --notes-file release-notes.md
+          gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | sort > uploaded-assets.txt
+          (cd release-assets && printf '%s\n' * | sort) > expected-assets.txt
+          diff -u expected-assets.txt uploaded-assets.txt
+          gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease=false --latest=true
+          echo "Published complete official release: https://github.com/$GITHUB_REPOSITORY/releases/tag/$tag" >> "$GITHUB_STEP_SUMMARY"
