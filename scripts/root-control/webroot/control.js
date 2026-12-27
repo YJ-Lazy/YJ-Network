@@ -10,7 +10,7 @@ const phases = {validating:'检查配置', acquiring:'准备中', starting:'启�
   running:'运行中', paused:'已暂停', stopped:'定时待机', stopping:'关闭中', failed:'后端异常'};
 const modes = {vpn:'VPN', proxy:'代理', tproxy:'TPROXY', tun:'TUN', tun2socks:'TUN2SOCKS', bpf2socks:'BPF2SOCKS', ebpf:'eBPF'};
 const active = /^active (tun|tproxy|tun2socks|bpf2socks|ebpf) (validating|acquiring|starting|applying-rules|running|stopping|stopped|failed|paused) ([1-9][0-9]{0,9}\.[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})$/;
-let sequence = 0, busy = false, session = null, forceAvailable = false;
+let sequence = 0, busy = false, session = null, forceAvailable = true;
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 function run(command, timeout = 12000) {
@@ -116,7 +116,7 @@ async function inspect(message = '', automatic = false) {
     forceAvailable = true;
     clearAudit();
     renderMeter(null);
-    show('error','无法确认归属','—','控制接口无法确认归属。紧急停止只匹配 YJ-Network 自身可执行文件及私有会话参数。');
+    show('error','无法确认归属','—','控制接口无法确认归属。可使用紧急停止清理所有已识别的 AsteriskBOX 守护进程。');
     return;
   }
   const meter = parseMeter(lines[1], match);
@@ -124,7 +124,7 @@ async function inspect(message = '', automatic = false) {
     meter ? {mode:meter.mode, phase:'running', local:true, token:null} : {token:null};
   const same = session && next.token === session.token && next.mode === session.mode && next.phase === session.phase;
   session = next;
-  forceAvailable = false;
+  forceAvailable = true;
   if (!automatic || !same) {
     clearAudit();
     if (match) {
@@ -149,8 +149,8 @@ async function perform(action) {
 el('force').onclick = () => {
   if (busy || !forceAvailable) return;
   ++revision; repairing = 'force';
-  el('question').textContent = '紧急强制停止 YJ-Network？';
-  el('detail').textContent = '先发送 SIGTERM；等待超时后，重新核验同一 PID、可执行文件和会话 UUID，才发送 SIGKILL。可能立即中断网络连接。不会按进程名清理其他应用。';
+  el('question').textContent = '紧急强制停止所有 AsteriskBOX？';
+  el('detail').textContent = '扫描所有应用包名下的 AsteriskBOX 守护进程，逐个发送 SIGTERM；超时后重新核验 PID、可执行文件和会话 UUID，再发送 SIGKILL。会停止其他 AsteriskBOX 实例并立即中断其网络连接，不会清理非 AsteriskBOX 进程。';
   el('accept').textContent = '强制停止'; el('confirm').hidden = false; el('toggle').disabled = true;
 };
 el('toggle').onclick = () => {
@@ -171,10 +171,10 @@ el('accept').onclick = () => {
   if (repairing === 'force') {
     repairing = false;
     perform(async () => {
-      el('hint').textContent = '正在核验并停止 YJ-Network 残留守护进程…';
+      el('hint').textContent = '正在扫描并停止所有 AsteriskBOX 守护进程…';
       const result = await run(ctl + ' force-stop CONFIRM', 22000);
       await inspect();
-      if (result.ok && result.text === 'closed') { forceAvailable = false; el('hint').textContent = '紧急停止完成：已确认匹配的 YJ-Network 守护进程退出。'; }
+      if (result.ok && result.text === 'closed') { forceAvailable = false; el('hint').textContent = '紧急停止完成：已确认扫描到的 AsteriskBOX 守护进程全部退出。'; }
       else { forceAvailable = true; el('hint').textContent = '强制停止未完成或仍有匹配进程，请检查诊断或重启设备。'; }
       el('force').hidden = !forceAvailable;
     });
@@ -200,7 +200,7 @@ el('accept').onclick = () => {
       const result = await run(ctl + ' stop ' + token, 48000);
       if (!result.ok || result.text !== 'closed') {
         forceAvailable = true;
-        await inspect('正常停止未完成。可使用下方紧急停止，目标仅限身份匹配的 YJ-Network 守护进程。');
+        await inspect('正常停止未完成。可使用下方紧急停止，清理所有已识别的 AsteriskBOX 实例。');
         forceAvailable = true;
         el('force').hidden = false;
       } else {
