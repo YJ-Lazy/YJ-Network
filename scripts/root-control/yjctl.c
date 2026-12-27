@@ -139,20 +139,124 @@ static int process_session(pid_t pid, struct session *s) {
  return len>0&&len<(ssize_t)sizeof(args)&&valid_args(exe,package,args,(size_t)len,s);
 }
 static int same_process(pid_t pid,const char *token){struct session s={0};return process_session(pid,&s)&&!strcmp(s.token,token);}
-static int force_stop(void){
- DIR *proc=opendir("/proc");if(!proc)return report("unknown",1);
- pid_t pids[32];char tokens[32][56];size_t count=0;struct dirent *e;
- while((e=readdir(proc))!=NULL){char *end=NULL;long n=strtol(e->d_name,&end,10);if(!end||*end||n<=1||n>2147483647L)continue;
-  struct session s={0};if(!process_session((pid_t)n,&s))continue;
-  if(count==32){closedir(proc);return report("too_many",4);}pids[count]=(pid_t)n;strcpy(tokens[count],s.token);count++;
- }
- closedir(proc);if(!count)return report("closed",0);
- for(size_t i=0;i<count;i++)if(same_process(pids[i],tokens[i]))(void)kill(pids[i],SIGTERM);
- for(int n=0;n<50;n++){int alive=0;for(size_t i=0;i<count;i++)alive+=same_process(pids[i],tokens[i]);if(!alive)return report("closed",0);usleep(100000);}
- // Revalidate PID, executable and private session UUID immediately before SIGKILL.
- for(size_t i=0;i<count;i++)if(same_process(pids[i],tokens[i]))(void)kill(pids[i],SIGKILL);
- for(int n=0;n<20;n++){int alive=0;for(size_t i=0;i<count;i++)alive+=same_process(pids[i],tokens[i]);if(!alive)return report("closed",0);usleep(100000);}
- return report("unknown",1);
+// Emergency stop covers root-owned proxy cores from any app, not only
+// YJ-Network/AsteriskBOX. Match exact executable basenames and revalidate
+// effective UID, executable path and kernel start-time before each signal.
+static int root_uid(pid_t pid) {
+    char path[64], line[256];
+    snprintf(path, sizeof(path), "/proc/%d/status", (int)pid);
+    FILE *fp = fopen(path, "r");
+    if (!fp) return 0;
+    int ok = 0;
+    while (fgets(line, sizeof(line), fp)) {
+        unsigned real_uid, effective_uid;
+        if (sscanf(line, "Uid:\t%u\t%u", &real_uid, &effective_uid) == 2) {
+            ok = effective_uid == 0;
+            break;
+        }
+    }
+    fclose(fp);
+    return ok;
+}
+static unsigned long long process_start_time(pid_t pid) {
+    char path[64], buf[4096];
+    snprintf(path, sizeof(path), "/proc/%d/stat", (int)pid);
+    int fd = open(path, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return 0;
+    ssize_t n = read(fd, buf, sizeof(buf)-1);
+    close(fd);
+    if (n <= 0) return 0;
+    buf[n] = 0;
+    char *p = strrchr(buf, ')');
+    if (!p || p[1] != ' ') return 0;
+    p += 2; // field 3 (state)
+    char *save = NULL, *tok = strtok_r(p, " ", &save);
+    for (int field = 3; tok; ++field, tok = strtok_r(NULL, " ", &save)) {
+        if (field == 22) {
+            char *tail = NULL;
+            unsigned long long value = strtoull(tok, &tail, 10);
+            return tail && *tail == '\n' ? value : value;
+        }
+    }
+    return 0;
+}
+static int proxy_executable(const char *path) {
+    const char *base = strrchr(path, '/');
+    base = base ? base + 1 : path;
+    static const char *const names[] = {
+        "libasteriskd.so", "asteriskd",
+        "sing-box", "singbox", "mihomo", "clash", "clash_meta", "clash-meta",
+        "xray", "v2ray", "hysteria", "hysteria2", "tuic-client", "naive",
+        "brook", "gost", "trojan", "ss-local", "ss-redir", "ss-server",
+        "ss-tunnel", "redsocks", "tun2socks", "badvpn-tun2socks",
+        "bpf2socks", "bpfmatcher", "hev-socks5-tunnel", NULL
+    };
+    return member(base, names);
+}
+struct force_target {
+    pid_t pid;
+    unsigned long long started;
+    char exe[1024];
+};
+static int force_target_alive(const struct force_target *t) {
+    char path[64], exe[1024];
+    if (!root_uid(t->pid) || process_start_time(t->pid) != t->started) return 0;
+    snprintf(path, sizeof(path), "/proc/%d/exe", (int)t->pid);
+    ssize_t n = readlink(path, exe, sizeof(exe)-1);
+    if (n <= 0 || n >= (ssize_t)sizeof(exe)-1) return 0;
+    exe[n] = 0;
+    return !strcmp(exe, t->exe) && proxy_executable(exe);
+}
+static int force_stop(void) {
+    DIR *proc = opendir("/proc");
+    if (!proc) return report("unknown", 1);
+    struct force_target targets[128];
+    size_t count = 0;
+    struct dirent *e;
+    while ((e = readdir(proc)) != NULL) {
+        char *tail = NULL;
+        long n = strtol(e->d_name, &tail, 10);
+        if (!tail || *tail || n <= 1 || n > 2147483647L) continue;
+        pid_t pid = (pid_t)n;
+        if (!root_uid(pid)) continue;
+        char path[64], exe[1024];
+        snprintf(path, sizeof(path), "/proc/%d/exe", (int)pid);
+        ssize_t len = readlink(path, exe, sizeof(exe)-1);
+        if (len <= 0 || len >= (ssize_t)sizeof(exe)-1) continue;
+        exe[len] = 0;
+        if (!proxy_executable(exe)) continue;
+        unsigned long long started = process_start_time(pid);
+        if (!started) continue;
+        if (count == sizeof(targets)/sizeof(targets[0])) {
+            closedir(proc);
+            return report("too_many", 4);
+        }
+        targets[count].pid = pid;
+        targets[count].started = started;
+        strcpy(targets[count].exe, exe);
+        count++;
+    }
+    closedir(proc);
+    if (!count) return report("closed", 0);
+
+    // Graceful termination first, then force-kill only the same verified process.
+    for (size_t i = 0; i < count; ++i)
+        if (force_target_alive(&targets[i])) (void)kill(targets[i].pid, SIGTERM);
+    for (int retry = 0; retry < 20; ++retry) {
+        int alive = 0;
+        for (size_t i = 0; i < count; ++i) alive += force_target_alive(&targets[i]);
+        if (!alive) return report("closed", 0);
+        usleep(100000);
+    }
+    for (size_t i = 0; i < count; ++i)
+        if (force_target_alive(&targets[i])) (void)kill(targets[i].pid, SIGKILL);
+    for (int retry = 0; retry < 20; ++retry) {
+        int alive = 0;
+        for (size_t i = 0; i < count; ++i) alive += force_target_alive(&targets[i]);
+        if (!alive) return report("closed", 0);
+        usleep(100000);
+    }
+    return report("unknown", 1);
 }
 
 // One request per connection. Always check the peer of the actual shutdown
