@@ -30,6 +30,7 @@ class TileService : TileService() {
         // Render synchronously from the current process state before collecting
         // updates. Some OEM SystemUI implementations briefly reuse a stale tile
         // instance when the notification shade is reopened.
+        quickTileState.reconcileRuntime()
         render(quickTileState.state.value.phase)
         listener = scope.launch {
             quickTileState.state.collect { render(it.phase) }
@@ -67,6 +68,7 @@ class TileService : TileService() {
     }
 
     override fun onClick() {
+        quickTileState.reconcileRuntime()
         val expected = quickTileState.state.value
         if (getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true) {
             unlockAndRun { toggle(expected) }
