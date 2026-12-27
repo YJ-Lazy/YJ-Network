@@ -48,27 +48,6 @@ internal class QuickTileState {
         if (phase != current.value.phase || status != Status.Started) show(phase)
     }
 
-    /** Rebuild the tile from live service owners whenever SystemUI rebinds it.
-     * The tile service may be recreated while a foreground service remains alive;
-     * its in-memory StateFlow then starts at Off even though Root is still active.
-     */
-    fun reconcileRuntime() {
-        if (pending != null) return
-        val phase = when {
-            RootDaemonService.managing -> when (RootDaemonService.phase.value) {
-                "running" -> Phase.Running
-                "paused", "stopped" -> Phase.Standby
-                else -> Phase.Starting
-            }
-            BoxService.managing -> Phase.Running
-            else -> Phase.Off
-        }
-        if (phase != current.value.phase) {
-            owner = null
-            show(phase)
-        }
-    }
-
     // A click can be delayed by unlocking. Never toggle a replacement session.
     fun begin(expected: Snapshot): Snapshot? {
         if (expected != current.value || pending != null) return null
