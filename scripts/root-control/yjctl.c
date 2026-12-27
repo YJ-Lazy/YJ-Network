@@ -35,13 +35,26 @@ static int segment(const char *s, size_t n) {
         if (!s[i] || !strchr("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-=+", s[i])) return 0;
     return 1;
 }
-static int valid_exe(const char *path) {
+static int package_char(char c) {
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+        (c >= '0' && c <= '9') || c == '.' || c == '_';
+}
+static int valid_package(const char *s, size_t n) {
+    if (!n || n > 255) return 0;
+    int dot = 0;
+    for (size_t i = 0; i < n; ++i) {
+        if (!package_char(s[i])) return 0;
+        dot |= s[i] == '.';
+    }
+    return dot;
+}
+static int valid_exe(const char *path, char *package, size_t package_size) {
     const char *p = path;
     if (!strncmp(p, "/mnt/expand/", 12)) {
         p += 12;
-        const char *end = strchr(p, '/');
-        if (!end || !segment(p, end - p) || strncmp(end, "/app/", 5)) return 0;
-        p = end + 5;
+        const char *volume = strchr(p, '/');
+        if (!volume || !segment(p, volume - p) || strncmp(volume, "/app/", 5)) return 0;
+        p = volume + 5;
     } else if (!strncmp(p, "/data/app/", 10)) p += 10;
     else return 0;
     if (!strncmp(p, "~~", 2)) {
@@ -49,16 +62,19 @@ static int valid_exe(const char *path) {
         if (!end || !segment(p + 2, end - p - 2)) return 0;
         p = end + 1;
     }
-    const char prefix[] = PACKAGE "-";
-    if (strncmp(p, prefix, sizeof(prefix) - 1)) return 0;
-    p += sizeof(prefix) - 1;
-    const char *end = strchr(p, '/');
+    const char *slash = strchr(p, '/');
+    if (!slash || strncmp(slash, "/lib/", 5)) return 0;
+    const char *dash = memchr(p, '-', slash - p);
+    if (!dash || !valid_package(p, dash - p) || !segment(dash + 1, slash - dash - 1)) return 0;
     const char *const abis[] = {"/lib/arm64/libasteriskd.so", "/lib/arm/libasteriskd.so",
         "/lib/x86/libasteriskd.so", "/lib/x86_64/libasteriskd.so", NULL};
-    return end && segment(p, end - p) && member(end, abis);
+    if (!member(slash, abis) || (size_t)(dash-p) >= package_size) return 0;
+    memcpy(package, p, dash-p);
+    package[dash-p] = 0;
+    return 1;
 }
 
-static int valid_args(const char *exe, const char *data, size_t size, struct session *s) {
+static int valid_args(const char *exe, const char *package, const char *data, size_t size, struct session *s) {
     const char *args[4];
     for (int i = 0; i < 4; ++i) {
         const char *end = memchr(data, 0, size);
@@ -69,12 +85,17 @@ static int valid_args(const char *exe, const char *data, size_t size, struct ses
     }
     if (size || strcmp(args[0], exe) || (strcmp(args[1], "start") && strcmp(args[1], "monitor"))
         || strcmp(args[2], "--config")) return 0;
-    const char *const prefixes[] = {"/data/user/0/" PACKAGE "/files/syj-root/session-",
-        "/data/data/" PACKAGE "/files/syj-root/session-", NULL};
-    const char *id = NULL;
-    for (int i = 0; prefixes[i]; ++i)
-        if (!strncmp(args[3], prefixes[i], strlen(prefixes[i]))) id = args[3] + strlen(prefixes[i]);
-    if (!id || strlen(id) != 36 + strlen("/asteriskd.json") || strcmp(id + 36, "/asteriskd.json")) return 0;
+    char prefix[384];
+    int n = snprintf(prefix, sizeof(prefix), "/data/user/0/%s/files/", package);
+    if (n <= 0 || (size_t)n >= sizeof(prefix) || strncmp(args[3], prefix, n)) {
+        n = snprintf(prefix, sizeof(prefix), "/data/data/%s/files/", package);
+        if (n <= 0 || (size_t)n >= sizeof(prefix) || strncmp(args[3], prefix, n)) return 0;
+    }
+    const char *id = strstr(args[3] + n, "session-");
+    if (!id || (id != args[3] + n && id[-1] != '/') ||
+        strlen(id + 8) != 36 + strlen("/asteriskd.json") ||
+        strcmp(id + 8 + 36, "/asteriskd.json")) return 0;
+    id += 8;
     for (int i = 0; i < 36; ++i) {
         int dash = i == 8 || i == 13 || i == 18 || i == 23;
         if (dash ? id[i] != '-' : !strchr("0123456789abcdef", id[i])) return 0;
@@ -91,7 +112,7 @@ static int identify(int fd, struct session *s) {
     if (getsockopt(fd, SOL_SOCKET, SO_PEERCRED, &cred, &n) || n != sizeof(cred)
         || cred.uid != 0 || cred.pid <= 1) return 0;
     s->pid = cred.pid;
-    char name[64], exe[1024], args[4096];
+    char name[64], exe[1024], package[256], args[4096];
     snprintf(name, sizeof(name), "/proc/%d/exe", s->pid);
     ssize_t len = readlink(name, exe, sizeof(exe));
     if (len <= 0 || len >= (ssize_t)sizeof(exe)) return 0;
@@ -99,23 +120,23 @@ static int identify(int fd, struct session *s) {
     const char suffix[] = " (deleted)";
     if (len >= (ssize_t)sizeof(suffix) && !strcmp(exe + len - (sizeof(suffix)-1), suffix))
         exe[len - (sizeof(suffix)-1)] = 0;
-    if (!valid_exe(exe)) return 0;
+    if (!valid_exe(exe, package, sizeof(package))) return 0;
     snprintf(name, sizeof(name), "/proc/%d/cmdline", s->pid);
     int f = open(name, O_RDONLY | O_CLOEXEC);
     if (f < 0) return 0;
     len = read(f, args, sizeof(args));
     close(f);
-    return len > 0 && len < (ssize_t)sizeof(args) && valid_args(exe, args, (size_t)len, s);
+    return len > 0 && len < (ssize_t)sizeof(args) && valid_args(exe, package, args, (size_t)len, s);
 }
 
 static int report(const char *msg, int rc);
 static int process_session(pid_t pid, struct session *s) {
- char name[64], exe[1024], args[4096]; snprintf(name,sizeof(name),"/proc/%d/exe",(int)pid);
+ char name[64], exe[1024], package[256], args[4096]; snprintf(name,sizeof(name),"/proc/%d/exe",(int)pid);
  ssize_t len=readlink(name,exe,sizeof(exe)); if(len<=0||len>=(ssize_t)sizeof(exe))return 0; exe[len]=0;
  const char suffix[]=" (deleted)"; if(len>=(ssize_t)sizeof(suffix)&&!strcmp(exe+len-(sizeof(suffix)-1),suffix))exe[len-(sizeof(suffix)-1)]=0;
- if(!valid_exe(exe))return 0; snprintf(name,sizeof(name),"/proc/%d/cmdline",(int)pid);
+ if(!valid_exe(exe,package,sizeof(package)))return 0; snprintf(name,sizeof(name),"/proc/%d/cmdline",(int)pid);
  int fd=open(name,O_RDONLY|O_CLOEXEC);if(fd<0)return 0;len=read(fd,args,sizeof(args));close(fd);s->pid=(int)pid;
- return len>0&&len<(ssize_t)sizeof(args)&&valid_args(exe,args,(size_t)len,s);
+ return len>0&&len<(ssize_t)sizeof(args)&&valid_args(exe,package,args,(size_t)len,s);
 }
 static int same_process(pid_t pid,const char *token){struct session s={0};return process_session(pid,&s)&&!strcmp(s.token,token);}
 static int force_stop(void){
