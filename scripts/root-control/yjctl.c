@@ -156,7 +156,7 @@ static int proxy_executable(const char *path) {
     const char *base = strrchr(path, '/');
     base = base ? base + 1 : path;
     static const char *const names[] = {
-        "libasteriskd.so", "asteriskd",
+        "libasteriskd.so", "asteriskd", "asteriskbox", "AsteriskBOX",
         "sing-box", "singbox", "mihomo", "clash", "clash_meta", "clash-meta",
         "xray", "v2ray", "hysteria", "hysteria2", "tuic-client", "naive",
         "brook", "gost", "trojan", "ss-local", "ss-redir", "ss-server",
@@ -179,7 +179,7 @@ static int root_uid(pid_t pid) {
     while (fgets(line, sizeof(line), file)) {
         unsigned int real, effective, saved, filesystem;
         if (sscanf(line, "Uid:\t%u\t%u\t%u\t%u", &real, &effective, &saved, &filesystem) == 4) {
-            found = real == 0 && effective == 0 && saved == 0 && filesystem == 0;
+            found = effective == 0 && saved == 0 && filesystem == 0;
             break;
         }
     }
