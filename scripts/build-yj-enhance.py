@@ -15,8 +15,8 @@ import tempfile
 import zipfile
 
 UPSTREAM_COMMIT = "b15d37f7aab4c4f0785a6e2ee407a315c8459cde"
-VERSION = "yjn-1.6.3"
-VERSION_CODE = "10"
+VERSION = "yjn-1.6.4"
+VERSION_CODE = "11"
 MODULE_ID = "a_yj_network"
 PREVIOUS_ID = "zygisk-next-yj-network-enhance"
 LEGACY_ID = "zygisk-next-singbox-yj-enhance"
