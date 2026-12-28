@@ -174,8 +174,17 @@ el('accept').onclick = () => {
       el('hint').textContent = '正在扫描并停止所有 AsteriskBOX 守护进程…';
       const result = await run(ctl + ' force-stop CONFIRM', 22000);
       await inspect();
-      if (result.ok && result.text === 'closed') { forceAvailable = false; el('hint').textContent = '紧急停止完成：已确认扫描到的 AsteriskBOX 守护进程全部退出。'; }
-      else { forceAvailable = true; el('hint').textContent = '强制停止未完成或仍有匹配进程，请检查诊断或重启设备。'; }
+      const idle = session && !session.token && !session.local;
+      const stopped = result.ok && result.text === 'closed' && idle;
+      forceAvailable = !stopped;
+      el('hint').textContent = stopped ? '已确认守护进程退出，正在检查网络规则。' :
+        result.text === 'no_match' ? '未找到可核验的 AsteriskBOX 进程，未执行强停。' :
+        '强制停止未完成，仍有活动会话或无法核实退出状态。';
+      if (idle) {
+        const state = await audit();
+        if (stopped) el('hint').textContent = state === 'empty' ? '已确认守护进程退出，未发现匹配规则。' :
+          '守护进程已退出，网络规则可能仍有残留，请查看诊断。';
+      }
       el('force').hidden = !forceAvailable;
     });
     return;
@@ -200,7 +209,7 @@ el('accept').onclick = () => {
       const result = await run(ctl + ' stop ' + token, 48000);
       if (!result.ok || result.text !== 'closed') {
         forceAvailable = true;
-        await inspect('正常停止未完成。可使用下方紧急停止，清理所有已识别的 AsteriskBOX 实例。');
+        await inspect('未确认正常停止。可使用下方紧急停止，清理所有已识别的 AsteriskBOX 实例。');
         forceAvailable = true;
         el('force').hidden = false;
       } else {
@@ -234,6 +243,7 @@ async function audit() {
     'TUN 链  '+tun+'  ·  TProxy 链  '+tp+'  ·  DNS 特征  '+dns, '策略规则  IPv4  '+v4+'  /  IPv6  '+v6].join('\n');
   el('summary').textContent = report;
   if (state === 'residue' && key !== 'none' && session && !session.local && !session.token) receipt = key;
+  return state;
 }
 el('check').onclick = () => perform(async () => { await inspect(); if (session) await audit(); });
 el('copy').onclick = async () => {

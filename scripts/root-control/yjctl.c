@@ -106,12 +106,7 @@ static int valid_args(const char *exe, const char *package, const char *data, si
 
 // An APK replacement can unlink the original executable and remove the old data
 // directory. The kernel still identifies the live peer and its original argv.
-static int identify(int fd, struct session *s) {
-    struct ucred cred;
-    socklen_t n = sizeof(cred);
-    if (getsockopt(fd, SOL_SOCKET, SO_PEERCRED, &cred, &n) || n != sizeof(cred)
-        || cred.uid != 0 || cred.pid <= 1) return 0;
-    s->pid = cred.pid;
+static int identify_pid(struct session *s) {
     char name[64], exe[1024], package[256], args[4096];
     snprintf(name, sizeof(name), "/proc/%d/exe", s->pid);
     ssize_t len = readlink(name, exe, sizeof(exe));
@@ -127,6 +122,15 @@ static int identify(int fd, struct session *s) {
     len = read(f, args, sizeof(args));
     close(f);
     return len > 0 && len < (ssize_t)sizeof(args) && valid_args(exe, package, args, (size_t)len, s);
+}
+
+static int identify(int fd, struct session *s) {
+    struct ucred cred;
+    socklen_t n = sizeof(cred);
+    if (getsockopt(fd, SOL_SOCKET, SO_PEERCRED, &cred, &n) || n != sizeof(cred)
+        || cred.uid != 0 || cred.pid <= 1) return 0;
+    s->pid = cred.pid;
+    return identify_pid(s);
 }
 
 static int report(const char *msg, int rc);
@@ -147,28 +151,15 @@ static unsigned long long process_start_time(pid_t pid) {
         if (field == 22) {
             char *tail = NULL;
             unsigned long long value = strtoull(tok, &tail, 10);
-            return tail && *tail == '\n' ? value : value;
+            return tail != tok && (!*tail || *tail == '\n') ? value : 0;
         }
     }
     return 0;
 }
-static int proxy_executable(const char *path) {
-    const char *base = strrchr(path, '/');
-    base = base ? base + 1 : path;
-    static const char *const names[] = {
-        "libasteriskd.so", "asteriskd", "asteriskbox", "AsteriskBOX",
-        "sing-box", "singbox", "mihomo", "clash", "clash_meta", "clash-meta",
-        "xray", "v2ray", "hysteria", "hysteria2", "tuic-client", "naive",
-        "brook", "gost", "trojan", "ss-local", "ss-redir", "ss-server",
-        "ss-tunnel", "redsocks", "tun2socks", "badvpn-tun2socks",
-        "bpf2socks", "bpfmatcher", "hev-socks5-tunnel", NULL
-    };
-    return member(base, names);
-}
 struct force_target {
     pid_t pid;
     unsigned long long started;
-    char exe[1024];
+    struct session identity;
 };
 static int root_uid(pid_t pid) {
     char path[64], line[256];
@@ -187,66 +178,34 @@ static int root_uid(pid_t pid) {
     return found;
 }
 static int force_target_alive(const struct force_target *t) {
-    char path[64], exe[1024];
-    if (!root_uid(t->pid) || process_start_time(t->pid) != t->started) return 0;
-    snprintf(path, sizeof(path), "/proc/%d/exe", (int)t->pid);
-    ssize_t n = readlink(path, exe, sizeof(exe)-1);
-    if (n <= 0 || n >= (ssize_t)sizeof(exe)-1) return 0;
-    exe[n] = 0;
-    return !strcmp(exe, t->exe) && proxy_executable(exe);
+    struct session current = {.pid = t->pid};
+    return root_uid(t->pid) && identify_pid(&current) &&
+        !strcmp(current.token, t->identity.token) && process_start_time(t->pid) == t->started;
 }
-static int force_stop(void) {
+static int scan_targets(struct force_target *targets) {
     DIR *proc = opendir("/proc");
-    if (!proc) return report("unknown", 1);
-    struct force_target targets[128];
+    if (!proc) return -1;
     size_t count = 0;
     struct dirent *e;
-    while ((e = readdir(proc)) != NULL) {
+    while ((errno = 0, e = readdir(proc)) != NULL) {
         char *tail = NULL;
         long n = strtol(e->d_name, &tail, 10);
         if (!tail || *tail || n <= 1 || n > 2147483647L) continue;
         pid_t pid = (pid_t)n;
         if (!root_uid(pid)) continue;
-        char path[64], exe[1024];
-        snprintf(path, sizeof(path), "/proc/%d/exe", (int)pid);
-        ssize_t len = readlink(path, exe, sizeof(exe)-1);
-        if (len <= 0 || len >= (ssize_t)sizeof(exe)-1) continue;
-        exe[len] = 0;
-        if (!proxy_executable(exe)) continue;
+        struct session identity = {.pid = pid};
+        if (!identify_pid(&identity)) continue;
         unsigned long long started = process_start_time(pid);
-        if (!started) continue;
-        if (count == sizeof(targets)/sizeof(targets[0])) {
-            closedir(proc);
-            return report("too_many", 4);
-        }
+        if (!started || count == 128) { closedir(proc); return -1; }
         targets[count].pid = pid;
         targets[count].started = started;
-        strcpy(targets[count].exe, exe);
+        targets[count].identity = identity;
         count++;
     }
+    int failed = errno;
     closedir(proc);
-    if (!count) return report("closed", 0);
-
-    // Graceful termination first, then force-kill only the same verified process.
-    for (size_t i = 0; i < count; ++i)
-        if (force_target_alive(&targets[i])) (void)kill(targets[i].pid, SIGTERM);
-    for (int retry = 0; retry < 20; ++retry) {
-        int alive = 0;
-        for (size_t i = 0; i < count; ++i) alive += force_target_alive(&targets[i]);
-        if (!alive) return report("closed", 0);
-        usleep(100000);
-    }
-    for (size_t i = 0; i < count; ++i)
-        if (force_target_alive(&targets[i])) (void)kill(targets[i].pid, SIGKILL);
-    for (int retry = 0; retry < 20; ++retry) {
-        int alive = 0;
-        for (size_t i = 0; i < count; ++i) alive += force_target_alive(&targets[i]);
-        if (!alive) return report("closed", 0);
-        usleep(100000);
-    }
-    return report("unknown", 1);
+    return failed ? -1 : (int)count;
 }
-
 // One request per connection. Always check the peer of the actual shutdown
 // connection, including the session UUID from the earlier, user-visible probe.
 static int channel(void) {
@@ -300,6 +259,37 @@ static int request(int fd, const char *method, struct session *s) {
     strcpy(s->phase, phase);
     strcpy(s->mode, mode);
     return !stop || !strcmp(phase, "stopped");
+}
+
+static int force_stop(void) {
+    struct force_target targets[128];
+    int found = scan_targets(targets);
+    if (found < 0) return report("unknown", 1);
+    if (!found) return report("no_match", 1);
+    size_t count = (size_t)found;
+    // Graceful termination first, then force-kill only the same verified process.
+    for (size_t i = 0; i < count; ++i)
+        if (force_target_alive(&targets[i])) (void)kill(targets[i].pid, SIGTERM);
+    for (int retry = 0; retry < 20; ++retry) {
+        int alive = 0;
+        for (size_t i = 0; i < count; ++i) alive += force_target_alive(&targets[i]);
+        if (!alive) goto verify;
+        usleep(100000);
+    }
+    for (size_t i = 0; i < count; ++i)
+        if (force_target_alive(&targets[i])) (void)kill(targets[i].pid, SIGKILL);
+    for (int retry = 0; retry < 20; ++retry) {
+        int alive = 0;
+        for (size_t i = 0; i < count; ++i) alive += force_target_alive(&targets[i]);
+        if (!alive) goto verify;
+        usleep(100000);
+    }
+verify:
+    usleep(300000);
+    if (scan_targets(targets) != 0) return report("unknown", 1);
+    int fd = channel();
+    if (fd >= 0) close(fd);
+    return fd == -2 ? report("closed", 0) : report("unknown", 1);
 }
 
 static enum state probe(struct session *s) {

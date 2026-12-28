@@ -55,6 +55,11 @@ static int channel(void) {
                          ('cred.uid != 0', 'cred.uid != getuid()')):
             assert old in source
             source = source.replace(old, new)
+        source = source.replace('opendir("/proc")', f'opendir("{cls.path}")')
+        source = source.replace('(void)kill(targets[i].pid, SIGTERM)', '(void)puts("term")')
+        source = source.replace('(void)kill(targets[i].pid, SIGKILL)', f'(void)unlink("{cls.path / str(PID)}/exe")')
+        assert "kill(" not in source
+        source = source.replace("usleep(100000)", "usleep(10)")
         meter = (BASE / 'meter.h').read_text()
         meter = meter[:meter.index('static int meter_socket(')] + """
 static int meter_socket(void) {
@@ -71,6 +76,20 @@ static int meter_socket(void) {
         cls.proc.mkdir()
         subprocess.run(['cc','-std=c11','-Wall','-Wextra','-Werror','-O2','-x','c','-','-o',str(cls.tool)],
                        input=source, text=True, check=True)
+
+    def test_force(self):
+        (self.proc / "status").write_text("Uid: 10000 0 0 0\n")
+        (self.proc / "stat").write_text("1 (a b) S " + "0 " * 18 + "123 0\n")
+        def force(**env):
+            r = subprocess.run([self.tool, "force-stop", "CONFIRM"], env=env,
+                               text=True, capture_output=True)
+            return r.returncode, r.stdout.splitlines()
+        self.fixture(exe="/system/bin/mihomo")
+        self.assertEqual(force(), (1, ["no_match"]))
+        self.fixture(deleted=True)
+        self.assertEqual(force(), (0, ["term", "closed"]))
+        self.fixture(action="monitor")
+        self.assertEqual(force(FIRST_FD="0"), (1, ["term", "unknown"]))
 
     def fixture(self, exe=EXE, config=CONFIG, action="start", deleted=False):
         link = self.proc / 'exe'

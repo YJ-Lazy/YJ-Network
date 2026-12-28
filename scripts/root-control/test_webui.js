@@ -22,7 +22,7 @@ function manager(initial, unsupported=false) {
     let code=0, result='';
     if (command.includes('guard.sh audit ')) result=model.audit||'empty 0 0 0 0 0 0 0 none';
     else if (command.includes('guard.sh clean ')) { result='cleaned'; model.audit=null; }
-    else if (command.endsWith(' force-stop CONFIRM')) { result='closed'; model.current='idle'; }
+    else if (command.endsWith(' force-stop CONFIRM')) { result=model.forceResult||'closed'; model.current=model.afterForce||'idle'; }
     else if (command.endsWith(' live')) {
       if (model.block) { model.release = text => window[key](0,text,''); return; }
       result = model.current;
@@ -65,6 +65,13 @@ function manager(initial, unsupported=false) {
   const emergency=manager('unverified'); await tick();
   assert.equal(emergency.fields.force.hidden,false); emergency.fields.force.click(); emergency.fields.accept.click(); await tick();
   assert.ok(emergency.calls.some(x=>x.endsWith(' force-stop CONFIRM'))); assert.equal(emergency.fields.force.hidden,true);
+  for (const [forceResult,afterForce,message] of [['closed',running,/未完成/],['no_match','idle',/未执行/]]) {
+    const retry=manager(running); await tick();
+    Object.assign(retry,{forceResult,afterForce});
+    retry.fields.force.click(); retry.fields.accept.click(); await tick();
+    assert.equal(retry.fields.force.hidden,false);
+    assert.match(retry.fields.hint.textContent,message);
+  }
   for (const [value,noApi] of [['unverified'],['unknown'],[running+' extra'],['idle',true]]) {
     const b=manager(value,noApi);
     await tick();
