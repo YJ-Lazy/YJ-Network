@@ -14,4 +14,6 @@
     <string name="yj_dns_retry_once">Retry without enhancement</string>
     <string name="yj_dns_open_service">Service settings</string>
     <string name="yj_dns_target_changed">The service mode or profile changed. Start the service again.</string>
+    <string name="yj_sleep_support">Root sleep support</string>
+    <string name="yj_sleep_help">During light Doze, defer scheduled checks and updates. Deep Doze can suspend an idle core until traffic resumes.</string>
 </resources>

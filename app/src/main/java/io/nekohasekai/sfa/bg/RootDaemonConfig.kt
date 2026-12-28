@@ -76,8 +76,8 @@ internal object RootDaemonConfig {
         }
         val enhance = !skipDnsEnhancement && Settings.rootDnsEnhancement && mode in listOf(
             ServiceMode.ROOT_TPROXY, ServiceMode.ROOT_TUN2SOCKS, ServiceMode.ROOT_BPF2SOCKS)
-        require(!enhance || mode != ServiceMode.ROOT_BPF2SOCKS || android.os.Build.VERSION.SDK_INT >= 33) {
-            "BPF2SOCKS DNS enhancement requires Android 13 or newer"
+        require(!enhance || mode != ServiceMode.ROOT_BPF2SOCKS || android.os.Build.VERSION.SDK_INT >= 30) {
+            "BPF2SOCKS DNS enhancement requires Android 11 or newer"
         }
         val base = File(context.filesDir, "syj-root").apply { check(isDirectory || mkdirs()) }
         check(base.canonicalFile.parentFile == context.filesDir.canonicalFile)
@@ -248,7 +248,7 @@ internal object RootDaemonConfig {
             else -> null
         }
         val daemon = obj(
-            "schemaVersion" to 8, "owner" to "asteriskbox", "coreType" to "sing-box", "mode" to wireMode,
+            "schemaVersion" to 9, "owner" to "asteriskbox", "coreType" to "sing-box", "mode" to wireMode,
             "coreExecutablePath" to core, "coreConfigPath" to coreConfig.absolutePath,
             "statePath" to File(dir, "asteriskd.state").absolutePath,
             "logPath" to File(logs, "asteriskd.log").absolutePath,
@@ -278,6 +278,9 @@ internal object RootDaemonConfig {
                     "unlockStart" to false, "unlockStop" to false)),
             "dnsEnhancement" to if (enhance) obj("required" to true, "consumerVersion" to 2,
                 "coreDnsGeneration" to generation) else null, "runtimeEventReceiver" to null)
+        if (android.os.Build.VERSION.SDK_INT >= 33 && Settings.rootSleepSupport) {
+            daemon.put("sleepSupport", true)
+        }
         val daemonConfig = File(dir, "asteriskd.json")
         writePrivate(daemonConfig, daemon.toString())
         return Prepared(daemonConfig, RemoteServer(name = "Local Root", url = "127.0.0.1:$apiPort", secret = secret),

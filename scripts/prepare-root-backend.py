@@ -12,11 +12,12 @@ import urllib.request
 import zipfile
 
 TAG = "v1.2.7"
-ASTERISKD_REF = "3de66bcf61f5160d07d2a26ece582ef95eba9896"
+BPF2SOCKS_REF = "fb358da92cba33ea1d5c9f827ecd56790d669648"
+ASTERISKD_REF = "01027cfc782842c7b8e1d00dd7d3ca68bfcc4e8c"
 NAME = "AsteriskBOX_1.2.7-755-universal.apk"
 SHA256 = "2da904b0f83924a1922cc15f557165ed7559958b3c36d8e9115a086d1fea5f90"
 URL = f"https://github.com/Asterisk4Magisk/AsteriskBOX/releases/download/{TAG}/{NAME}"
-LAUNCHER_REF = "1bd41ef1a0cde644894be6bd932d863c82ee150b"
+LAUNCHER_REF = "7b4d408df7e9416eabc5cb6bac177582d91f49f1"
 LAUNCHER_BLOB = "737573711a553c26d5e9dcd1f75ed3c885dca5ee"
 LAUNCHER_URL = f"https://raw.githubusercontent.com/Asterisk4Magisk/AndroidLibBoxLite/{LAUNCHER_REF}/native/cli/launcher.c"
 ROOT_LIBRARY = "libsyjrootbox.so"
@@ -64,21 +65,23 @@ def build_asteriskd(source_dir, abi, target, output):
     print(f"Built {abi}/libasteriskd.so from asteriskd {ASTERISKD_REF}")
 
 
+def checkout(tmp, name, revision):
+    source = tmp / name
+    subprocess.run(["git", "init", "-q", str(source)], check=True)
+    git = ["git", "-C", str(source)]
+    subprocess.run([*git, "fetch", "--depth=1", f"https://github.com/Asterisk4Magisk/{name}.git",
+                    revision], check=True)
+    subprocess.run([*git, "checkout", "--detach", "FETCH_HEAD"], check=True)
+    if subprocess.check_output([*git, "rev-parse", "HEAD"], text=True).strip() != revision:
+        raise SystemExit(f"{name} source revision mismatch")
+    return source
+
+
 with tempfile.TemporaryDirectory() as tmp:
     tmp = pathlib.Path(tmp)
-    asteriskd_source = tmp / "asteriskd"
-    subprocess.run(["git", "init", str(asteriskd_source)], check=True, stdout=subprocess.DEVNULL)
-    subprocess.run(["git", "-C", str(asteriskd_source), "remote", "add", "origin",
-                    "https://github.com/Asterisk4Magisk/asteriskd.git"], check=True)
-    subprocess.run(["git", "-C", str(asteriskd_source), "fetch", "--depth=1", "origin",
-                    ASTERISKD_REF], check=True)
-    subprocess.run(["git", "-C", str(asteriskd_source), "checkout", "--detach", "FETCH_HEAD"],
-                   check=True, stdout=subprocess.DEVNULL)
-    actual_ref = subprocess.check_output(
-        ["git", "-C", str(asteriskd_source), "rev-parse", "HEAD"], text=True
-    ).strip()
-    if actual_ref != ASTERISKD_REF:
-        raise SystemExit(f"asteriskd source revision mismatch: {actual_ref}")
+    asteriskd_source = checkout(tmp, "asteriskd", ASTERISKD_REF)
+    bridge = checkout(tmp, "bpf2socks", BPF2SOCKS_REF)
+    subprocess.run(["make", "-j2", "android", "ANDROID_API=26"], cwd=bridge, check=True)
     apk = tmp / NAME
     urllib.request.urlretrieve(URL, apk)
     with apk.open("rb") as f:
@@ -102,6 +105,8 @@ with tempfile.TemporaryDirectory() as tmp:
             for helper in HELPERS:
                 if helper == "libasteriskd.so":
                     build_asteriskd(asteriskd_source, abi, target, output / helper)
+                elif helper == "libbpf2socks.so":
+                    write_elf(output / helper, (bridge / "build/android" / abi / helper).read_bytes())
                 else:
                     write_elf(output / helper, z.read(f"lib/{abi}/{helper}"))
                     print(f"Staged {abi}/{helper}")

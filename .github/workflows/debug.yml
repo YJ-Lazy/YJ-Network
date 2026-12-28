@@ -50,7 +50,7 @@ env:
   GO_VERSION: '1.27.4'
   NDK_VERSION: r28
   LIBBOX_RECIPE: api24-v1
-  ROOT_CORE_REF: 1bd41ef1a0cde644894be6bd932d863c82ee150b
+  ROOT_CORE_REF: 7b4d408df7e9416eabc5cb6bac177582d91f49f1
   ROOT_CORE_RECIPE: clash-api-v3-tun-batch-singffi
   ROOT_CORE_NDK: '28.2.13676358'
 jobs:

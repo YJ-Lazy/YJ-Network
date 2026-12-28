@@ -44,6 +44,7 @@ object Settings {
     var rootMode by dataStore.string(SettingsKey.ROOT_MODE) {
         if (legacyRootTunEnabled) ServiceMode.ROOT_TUN else ServiceMode.NORMAL
     }
+    var rootSleepSupport by dataStore.boolean("yj_sleep_support") { false }
     var rootScheduleEnabled by dataStore.boolean("yj_schedule_enabled") { false }
     var rootStartCron by dataStore.string("yj_start_cron") { "0 7 * * *" }
     var rootStopCron by dataStore.string("yj_stop_cron") { "0 23 * * *" }

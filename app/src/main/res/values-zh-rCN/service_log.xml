@@ -14,4 +14,6 @@
     <string name="yj_dns_retry_once">本次跳过增强并重试</string>
     <string name="yj_dns_open_service">服务设置</string>
     <string name="yj_dns_target_changed">服务模式或配置已更改，请重新启动服务。</string>
+    <string name="yj_sleep_support">Root 休眠支持</string>
+    <string name="yj_sleep_help">浅度休眠时推迟定时检测和更新。深度休眠时可暂停空闲核心，收到流量后唤醒。</string>
 </resources>

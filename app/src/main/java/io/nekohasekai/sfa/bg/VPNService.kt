@@ -49,7 +49,7 @@ class VPNService :
     }
 
     override fun autoDetectInterfaceControl(fd: Int) {
-        protect(fd)
+        check(protect(fd)) { "Cannot protect VPN outbound socket" }
     }
 
     var systemProxyAvailable = false
@@ -139,9 +139,12 @@ class VPNService :
 
             val includePackage = options.includePackage
             if (includePackage.hasNext()) {
+                // Route app requests through the VPN. Core outbound sockets use protect(fd).
+                builder.addAllowedApplication(packageName)
                 while (includePackage.hasNext()) {
                     try {
                         val nextPackage = includePackage.next()
+                        if (nextPackage == packageName) continue
                         builder.addAllowedApplication(nextPackage)
                         Log.d("VPNService", "addAllowedApplication: $nextPackage")
                     } catch (e: NameNotFoundException) {
@@ -155,6 +158,7 @@ class VPNService :
                 while (excludePackage.hasNext()) {
                     try {
                         val nextPackage = excludePackage.next()
+                        if (nextPackage == packageName) continue
                         builder.addDisallowedApplication(nextPackage)
                         Log.d("VPNService", "addDisallowedApplication: $nextPackage")
                     } catch (e: NameNotFoundException) {

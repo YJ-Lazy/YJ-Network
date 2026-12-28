@@ -53,6 +53,7 @@ internal fun RootExtraSettings(mode: String, status: Status) {
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     var info by remember { mutableStateOf<String?>(null) }
+    var sleepSupport by remember { mutableStateOf(Settings.rootSleepSupport) }
     var schedule by remember { mutableStateOf(Settings.rootScheduleEnabled) }
     var start by remember { mutableStateOf(Settings.rootStartCron) }
     var stop by remember { mutableStateOf(Settings.rootStopCron) }
@@ -61,13 +62,14 @@ internal fun RootExtraSettings(mode: String, status: Status) {
     var enhance by remember { mutableStateOf(Settings.rootDnsEnhancement) }
     val stopped = status == Status.Stopped && !busy
     val dnsSupported = mode == ServiceMode.ROOT_TPROXY || mode == ServiceMode.ROOT_TUN2SOCKS ||
-        (mode == ServiceMode.ROOT_BPF2SOCKS && Build.VERSION.SDK_INT >= 33)
+        (mode == ServiceMode.ROOT_BPF2SOCKS && Build.VERSION.SDK_INT >= 30)
     val saved = stringResource(R.string.yj_root_saved)
     val scheduleValid = !schedule || (listOf(start, stop).all {
         it.trim().split(Regex("\\s+")).size == 5 && it.matches(Regex("[0-9*/,\\-\\s]+"))
     } && start.trim() != stop.trim())
     val hotspotValid = parseRootHotspotInterfaces(interfaces) != null
-    val dirty = schedule != Settings.rootScheduleEnabled || start.trim() != Settings.rootStartCron ||
+    val dirty = sleepSupport != Settings.rootSleepSupport ||
+        schedule != Settings.rootScheduleEnabled || start.trim() != Settings.rootStartCron ||
         stop.trim() != Settings.rootStopCron || interfaces.trim() != Settings.rootHotspotInterfaces ||
         enhance != Settings.rootDnsEnhancement
 
@@ -99,6 +101,11 @@ internal fun RootExtraSettings(mode: String, status: Status) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall,
             )
+        }
+        if (Build.VERSION.SDK_INT >= 33) {
+            RootSwitchRow(R.string.yj_sleep_support, sleepSupport, stopped, R.string.yj_sleep_help) {
+                sleepSupport = it
+            }
         }
         RootSwitchRow(R.string.yj_schedule, schedule, stopped) { schedule = it }
         if (schedule) {
@@ -146,6 +153,7 @@ internal fun RootExtraSettings(mode: String, status: Status) {
             Button(modifier = inset.padding(vertical = 8.dp), enabled = stopped && scheduleValid && hotspotValid && dirty, onClick = {
                 runAction {
                     withContext(Dispatchers.IO) {
+                        Settings.rootSleepSupport = sleepSupport
                         Settings.rootScheduleEnabled = schedule
                         Settings.rootStartCron = start.trim()
                         Settings.rootStopCron = stop.trim()

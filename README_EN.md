@@ -59,7 +59,7 @@ This separation is intended to keep Root-mode failures isolated from the existin
 
 ## 2. Root backend
 
-YJ-Network adds a Root runtime based on the GPL-licensed [AsteriskBOX](https://github.com/Asterisk4Magisk/AsteriskBOX) architecture. The current integration uses the AsteriskBOX v1.2.7 helper baseline and asteriskd v2.5.9 (built from a pinned upstream source revision for all four ABIs), plus a separately built Root CLI core and native helper programs. The Root configuration schema remains version 8 and the control protocol remains version 2.
+YJ-Network adds a Root runtime based on the GPL-licensed [AsteriskBOX](https://github.com/Asterisk4Magisk/AsteriskBOX) architecture. The current integration uses the AsteriskBOX v1.2.7 helper baseline and asteriskd v2.5.10 (built from a pinned upstream source revision for all four ABIs), plus a separately built Root CLI core and native helper programs. The Root configuration schema is now version 9 and the control protocol remains version 2.
 
 Root mode requires a working Root environment. **LSPosed and AsteriskEnhance are not required by the Root backend itself.** The separate YJ-Network Enhance DNS module is a distinct extension.
 
@@ -121,7 +121,9 @@ Some settings are transport-specific:
 - The current integration is designed around one managed TUN inbound. Conflicting or unsupported inbound layouts are rejected.
 - eBPF and BPF2SOCKS depend on device kernel capabilities. There is no silent fallback to another mode.
 
-**Device verification:** Root TUN and Root TPROXY have been confirmed working on the currently tested device. TUN2SOCKS, eBPF and BPF2SOCKS still require separate verification on each target device and kernel. TPROXY and TUN2SOCKS require Android API 26 or later; BPF2SOCKS requires Android API 33 or later.
+**Device verification:** Root TUN and Root TPROXY have been confirmed working on the currently tested device. TUN2SOCKS, eBPF and BPF2SOCKS still require separate verification on each target device and kernel. TPROXY and TUN2SOCKS require Android API 26 or later; BPF2SOCKS DNS enhancement requires API 30 or later and kernel support.
+
+Stop the old Root session before upgrading. On Android 13 or later, optionally enable Root sleep support in Service settings and save while stopped. Light Doze defers periodic checks and updates. Deep Doze can suspend an idle core. This setting defaults to off.
 
 See [Root backend documentation](docs/root-backend.md) for pinned sources, build details, protocol, compatibility constraints and validation guidance.
 
