@@ -29,6 +29,7 @@ data class ConnectionsUiState(
     val connections: List<Connection> = emptyList(),
     val allConnections: List<Connection> = emptyList(),
     val isLoading: Boolean = false,
+    val connectionError: String? = null,
     val stateFilter: ConnectionStateFilter = ConnectionStateFilter.Active,
     val sort: ConnectionSort = ConnectionSort.ByDate,
     val searchText: String = "",
@@ -54,6 +55,7 @@ class ConnectionsViewModel :
     private var lastServiceStatus: Status = Status.Stopped
 
     private val _visibleCount = MutableStateFlow(0)
+    private var reconnectJob: kotlinx.coroutines.Job? = null
 
     private var connectionsStore: Connections? = null
     private val connectionsMutex = Mutex()
@@ -91,7 +93,31 @@ class ConnectionsViewModel :
         _visibleCount.value += if (visible) 1 else -1
     }
 
+    override fun onConnected() {
+        reconnectJob?.cancel()
+        reconnectJob = null
+        updateState { copy(connectionError = null, isLoading = true) }
+    }
+
+    override fun onConnectionError(message: String) {
+        updateState { copy(connectionError = message, isLoading = false) }
+        android.util.Log.e("ConnectionsViewModel", "Connection stream failed: $message")
+        reconnectJob?.cancel()
+        reconnectJob = viewModelScope.launch {
+            kotlinx.coroutines.delay(1500)
+            val remoteReady = RemoteControlManager.remoteServer.value != null &&
+                RemoteControlManager.isConnected.value
+            val localReady = RemoteControlManager.remoteServer.value == null &&
+                _serviceStatus.value == Status.Started
+            if (_visibleCount.value > 0 && (remoteReady || localReady)) {
+                updateState { copy(isLoading = true) }
+                commandClient.connect()
+            }
+        }
+    }
+
     override fun onCleared() {
+        reconnectJob?.cancel()
         super.onCleared()
         commandClient.disconnect()
     }
@@ -108,7 +134,7 @@ class ConnectionsViewModel :
                 connectionsGeneration.incrementAndGet()
             }
             updateState {
-                copy(connections = emptyList(), allConnections = emptyList(), isLoading = false)
+                copy(connections = emptyList(), allConnections = emptyList(), isLoading = false, connectionError = null)
             }
         }
     }
@@ -213,6 +239,7 @@ class ConnectionsViewModel :
                         connections = snapshot.connections,
                         allConnections = snapshot.allConnections,
                         isLoading = false,
+                        connectionError = null,
                     )
                 }
             }
