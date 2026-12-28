@@ -484,7 +484,7 @@ fun ConnectionsScreen(
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
-                                stringResource(emptyMessage),
+                                uiState.connectionError ?: stringResource(emptyMessage),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
