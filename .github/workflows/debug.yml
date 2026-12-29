@@ -121,7 +121,9 @@ jobs:
         if: (env.PUBLISH_RELEASE == 'true' || env.CENTRAL_SIGN_TEST == 'true') && env.SYJ_RELEASE_DEBUG_SIGNING != 'true'
         env:
           GH_TOKEN: ${{ secrets.CENTRAL_SIGNING_TOKEN }}
-        run: python3 scripts/central_sign.py --check
+        run: |
+          python3 -m unittest discover -s scripts -p test_central_sign.py
+          python3 scripts/central_sign.py --check
       - name: Restore versioned libbox from Releases
         id: restore
         shell: bash

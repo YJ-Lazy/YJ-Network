@@ -97,6 +97,24 @@ def apksigner_path():
     return str(max(candidates, key=version))
 
 
+def verify_certificate_report(report, name):
+    # Build Tools releases report either "Signer #1 certificate..." or
+    # scheme-specific "V2 Signer: certificate..." / "V3 Signer: certificate...".
+    # Multiple schemes may repeat the same certificate, but no other digest
+    # (and no missing/unparseable digest) is accepted.
+    digest_lines = [line.strip() for line in report.splitlines()
+                    if "certificate sha-256 digest:" in line.lower()]
+    require(digest_lines, f"APK certificate digest missing: {name}")
+    certs = []
+    for line in digest_lines:
+        match = re.fullmatch(
+            r"(?:Signer #[0-9]+|V[0-9]+(?:\.[0-9]+)? Signer(?: #[0-9]+)?):?\s+certificate SHA-256 digest:\s*([a-fA-F0-9]{64})",
+            line, flags=re.I)
+        require(match, f"Unrecognized APK certificate digest format: {name}")
+        certs.append(match.group(1).lower())
+    require(set(certs) == {FINGERPRINT}, f"APK certificate mismatch: {name}")
+
+
 def verify_result(folder, inputs, expected, source_digest):
     source = json.loads((folder / "source.json").read_text())
     for key, expected_value in {
@@ -122,8 +140,7 @@ def verify_result(folder, inputs, expected, source_digest):
         apk = folder / name
         require(sha(apk) == hashes[name], f"APK SHA-256 mismatch: {name}")
         report = subprocess.check_output([signer, "verify", "--verbose", "--print-certs", str(apk)], text=True)
-        certs = re.findall(r"^Signer #[0-9]+ certificate SHA-256 digest: ([a-fA-F0-9]{64})$", report, re.M)
-        require([c.lower() for c in certs] == [FINGERPRINT], f"APK certificate mismatch: {name}")
+        verify_certificate_report(report, name)
         print(f"Verified signed APK: {name}")
 
 
