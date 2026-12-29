@@ -98,7 +98,7 @@ static int meter_socket(void) {
         (self.proc / 'cmdline').write_bytes(('\0'.join([exe, action, '--config', config]) + '\0').encode())
 
     def call(self, *args, mode="tproxy", phase="running", code="ok", pid=PID, owner="asteriskbox",
-             change=False, failure=False, bad_protocol=False, meter=None, wrong_app=False):
+             change=False, failure=False, bad_protocol=False, meter=None, wrong_app=False, lingering=False):
         seen, errors = [], []
         with pair() as sockets, pair() as telemetry:
             def serve():
@@ -120,6 +120,8 @@ static int meter_socket(void) {
                             answer = dict(protocolVersion=1 if bad_protocol else 2, requestId=method,result=result)
                             if change:
                                 self.fixture(config=CONFIG.replace("44fa","66fa"))
+                            if stopping and not failure and not lingering:
+                                (self.proc / "exe").unlink()
                             client.sendall((json.dumps(answer,separators=(',',':'))+'\n').encode())
                             if stopping or args[-1] != TOKEN:
                                 break
@@ -196,6 +198,11 @@ static int meter_socket(void) {
     def test_idle(self):
         proc=subprocess.run([self.tool,'status'],capture_output=True,text=True,check=True,env={})
         self.assertEqual('idle',proc.stdout.strip())
+
+    def test_listener_closes_before_supervisor(self):
+        self.fixture()
+        self.assertEqual(self.call('stop', TOKEN, lingering=True),
+                         (1, 'unknown', ['status', 'shutdown']))
 
     def test_modes_and_monitor(self):
         for mode in ('tun','tproxy','bpf2socks','tun2socks','ebpf'):

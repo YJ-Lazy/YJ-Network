@@ -79,7 +79,7 @@ device=0
 core=0
 supervisor=0
 command -v pidof >/dev/null || { echo incomplete; exit 1; }
-for target in $(pidof libsing-box.so sing-box libasteriskd.so asteriskd 2>/dev/null); do
+for target in $(pidof libsing-box.so sing-box libasteriskd.so asteriskd libbpf2socks.so libhev-socks5-tunnel-cli.so libbpf-matcher.so 2>/dev/null); do
     case "$target" in *[!0-9]*) continue;; esac
     case "$(readlink "/proc/$target/exe")" in
         /data/app/*com.yjlazy.singbox-*/lib/*/libsing-box.so*) core=1;;
@@ -119,7 +119,8 @@ if [ "$1" = record ]; then
     exit 0
 fi
 verdict=unknown
-if [ "$total" = 0 ] && [ "$device" = 0 ] && [ ! -s pending/now/chains ]; then
+if [ "$total" = 0 ] && [ "$device" = 0 ] && [ ! -s pending/now/chains ] &&
+    [ "$state" = idle ] && [ "$core" = 0 ] && [ "$supervisor" = 0 ]; then
     verdict=empty
     # Once the kernel is clean the old fingerprint must never authorize
     # cleanup of a future service that happens to reuse these chain names.

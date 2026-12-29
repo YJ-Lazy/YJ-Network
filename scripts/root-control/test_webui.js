@@ -20,8 +20,11 @@ function manager(initial, unsupported=false) {
   const bridge = {exec(command, _, key){
     calls.push(command);
     let code=0, result='';
-    if (command.includes('guard.sh audit ')) result=model.audit||'empty 0 0 0 0 0 0 0 none';
-    else if (command.includes('guard.sh clean ')) { result='cleaned'; model.audit=null; }
+    if (command.includes('guard.sh audit ')) {
+      result=model.audit||'empty 0 0 0 0 0 0 0 none';
+      if (model.restart) model.current=running;
+    }
+    else if (command.includes('guard.sh clean ')) { result='cleaned'; if (!model.stuck) model.audit=null; }
     else if (command.endsWith(' force-stop CONFIRM')) { result=model.forceResult||'closed'; model.current=model.afterForce||'idle'; }
     else if (command.endsWith(' live')) {
       if (model.block) { model.release = text => window[key](0,text,''); return; }
@@ -78,6 +81,23 @@ function manager(initial, unsupported=false) {
     assert.equal(b.fields.toggle.disabled,true);
     assert.equal(b.fields.panel.dataset.state,'error');
     assert.ok(b.calls.length<=1);
+  }
+  const leftover='residue 0 0 0 2 1 1 1 '+'a'.repeat(64);
+  for (const [emergency,audit,stuck,restart,expectClean,message] of [
+    [false,leftover,false,false,0,/清理残留/],
+    [false,null,false,true,0,/复查时/],
+    [true,leftover,false,false,1,/已断开/],
+    [true,leftover,true,false,1,/清理残留/],
+    [true,'empty 0 1 0 0 0 0 0 none',false,false,0,/未确认清除/],
+    [true,'unknown 0 2 0 0 0 0 0 none',false,false,0,/未确认清除/],
+    [true,'incomplete',false,false,0,/未确认清除/],
+  ]) {
+    const b=manager(running); await tick();
+    Object.assign(b,{audit,stuck,restart});
+    b.fields[emergency?'force':'toggle'].click(); b.fields.accept.click(); await tick();
+    assert.equal(b.calls.filter(x=>x.includes('guard.sh clean ')).length,expectClean);
+    assert.match(b.fields.hint.textContent,message);
+    if (stuck) assert.equal(b.fields.repair.disabled,false);
   }
   const check=manager('idle');
   await tick();

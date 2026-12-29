@@ -270,7 +270,7 @@ static int force_stop(void) {
     // Graceful termination first, then force-kill only the same verified process.
     for (size_t i = 0; i < count; ++i)
         if (force_target_alive(&targets[i])) (void)kill(targets[i].pid, SIGTERM);
-    for (int retry = 0; retry < 20; ++retry) {
+    for (int retry = 0; retry < 80; ++retry) {
         int alive = 0;
         for (size_t i = 0; i < count; ++i) alive += force_target_alive(&targets[i]);
         if (!alive) goto verify;
@@ -335,7 +335,14 @@ int main(int argc, char **argv) {
     if (!ok) return report("unknown", 1);
     for (int i = 0; i < 25; ++i) {
         fd = channel();
-        if (fd == -2) return report("closed", 0);
+        if (fd == -2) {
+            // The listener can close before the supervisor finishes cleanup.
+            struct session remaining = {.pid = s.pid};
+            if (!identify_pid(&remaining)) return report("closed", 0);
+            if (strcmp(remaining.token, s.token)) return report("changed", 3);
+            usleep(120000);
+            continue;
+        }
         if (fd < 0 || !identify(fd,&current) || strcmp(current.token, s.token)) {
             if (fd >= 0) close(fd);
             return report("changed", 3);

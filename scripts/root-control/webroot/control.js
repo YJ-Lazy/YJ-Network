@@ -99,7 +99,7 @@ function failure() {
     '请刷新后再检查。如果后端无响应且网络仍异常，请重启设备。' :
     '当前管理器不支持此控制面板。请在 APP 的服务设置中检查 Root 会话。');
 }
-async function inspect(message = '', automatic = false) {
+async function inspect(message = '', automatic = false, preserveAudit = false) {
   const ticket = ++revision;
   const stale = () => ticket !== revision ||
     (automatic && (document.hidden || busy || !el('confirm').hidden));
@@ -125,6 +125,7 @@ async function inspect(message = '', automatic = false) {
   const same = session && next.token === session.token && next.mode === session.mode && next.phase === session.phase;
   session = next;
   forceAvailable = true;
+  if (preserveAudit && same) return;
   if (!automatic || !same) {
     clearAudit();
     if (match) {
@@ -150,7 +151,7 @@ el('force').onclick = () => {
   if (busy || !forceAvailable) return;
   ++revision; repairing = 'force';
   el('question').textContent = '紧急强制停止所有 AsteriskBOX？';
-  el('detail').textContent = '扫描所有应用包名下的 AsteriskBOX 守护进程，逐个发送 SIGTERM；超时后重新核验 PID、可执行文件和会话 UUID，再发送 SIGKILL。会停止其他 AsteriskBOX 实例并立即中断其网络连接，不会清理非 AsteriskBOX 进程。';
+  el('detail').textContent = '扫描所有应用包名下的 AsteriskBOX 守护进程，逐个发送 SIGTERM；超时后重新核验 PID、可执行文件和会话 UUID，再发送 SIGKILL。会停止其他 AsteriskBOX 实例并立即中断其网络连接，不会停止其他类型的进程。退出后将清理与本次开机记录完全匹配的残留规则。';
   el('accept').textContent = '强制停止'; el('confirm').hidden = false; el('toggle').disabled = true;
 };
 el('toggle').onclick = () => {
@@ -174,18 +175,7 @@ el('accept').onclick = () => {
       el('hint').textContent = '正在扫描并停止所有 AsteriskBOX 守护进程…';
       const result = await run(ctl + ' force-stop CONFIRM', 22000);
       await inspect();
-      const idle = session && !session.token && !session.local;
-      const stopped = result.ok && result.text === 'closed' && idle;
-      forceAvailable = !stopped;
-      el('hint').textContent = stopped ? '已确认守护进程退出，正在检查网络规则。' :
-        result.text === 'no_match' ? '未找到可核验的 AsteriskBOX 进程，未执行强停。' :
-        '强制停止未完成，仍有活动会话或无法核实退出状态。';
-      if (idle) {
-        const state = await audit();
-        if (stopped) el('hint').textContent = state === 'empty' ? '已确认守护进程退出，未发现匹配规则。' :
-          '守护进程已退出，网络规则可能仍有残留，请查看诊断。';
-      }
-      el('force').hidden = !forceAvailable;
+      await verifyDisconnect(result, true);
     });
     return;
   }
@@ -196,8 +186,9 @@ el('accept').onclick = () => {
     perform(async () => {
       const result = await run(guard + 'clean ' + ctl + ' ' + saved, 45000);
       await inspect();
-      await audit();
-      el('notice').textContent = result.ok && result.text === 'cleaned' ?
+      const state = await audit();
+      await inspect('', false, true);
+      el('notice').textContent = result.ok && result.text === 'cleaned' && idleSession() && state === 'empty' ?
         '已清理匹配的规则并完成复查。' : '清理未完成，状态变化或无法确认归属。请查看最新检查结果。';
     });
     return;
@@ -207,15 +198,8 @@ el('accept').onclick = () => {
     if (token) {
       el('hint').textContent = '正在等待守护进程清理网络规则…';
       const result = await run(ctl + ' stop ' + token, 48000);
-      if (!result.ok || result.text !== 'closed') {
-        forceAvailable = true;
-        await inspect('未确认正常停止。可使用下方紧急停止，清理所有已识别的 AsteriskBOX 实例。');
-        forceAvailable = true;
-        el('force').hidden = false;
-      } else {
-        await inspect();
-        if (session && !session.local && !session.token) el('hint').textContent = '已确认守护进程正常退出。';
-      }
+      await inspect();
+      await verifyDisconnect(result, false);
     } else {
       await inspect();
       if (!session || session.local || session.token) return;
@@ -230,6 +214,43 @@ el('accept').onclick = () => {
     }
   });
 };
+function idleSession() {
+  return session && !session.local && !session.token;
+}
+async function verifyDisconnect(result, emergency) {
+  const closed = result.ok && result.text === 'closed';
+  const incomplete = emergency ? '强制停止未完成。' : '未确认正常停止。';
+  forceAvailable = true;
+  el('force').hidden = false;
+  if (!idleSession()) {
+    el('hint').textContent = incomplete + '仍有活动会话或无法核实状态，请刷新检查。';
+    return;
+  }
+  el('hint').textContent = '正在核验核心进程和网络规则…';
+  let state = await audit();
+  if (emergency && closed && state === 'residue' && receipt) {
+    const saved = receipt;
+    receipt = '';
+    await run(guard + 'clean ' + ctl + ' ' + saved, 45000);
+    state = await audit();
+  }
+  // An audit may take seconds. Check for a restarted service before reporting success.
+  await inspect('', false, true);
+  if (!idleSession()) {
+    el('hint').textContent = incomplete + '复查时会话已恢复或状态未知。';
+  } else if (state === 'residue') {
+    el('hint').textContent = incomplete + '仍有匹配的网络规则，请使用下方「清理残留」。';
+  } else if (state !== 'empty') {
+    el('hint').textContent = incomplete + '核心、辅助进程或网络规则未确认清除，请查看诊断。';
+  } else if (!closed) {
+    el('hint').textContent = result.text === 'no_match' ?
+      '未找到可核验的进程，未执行强停。当前未检测到接管规则。' : incomplete + '当前未检测到接管规则。';
+  } else {
+    forceAvailable = false;
+    el('force').hidden = true;
+    el('hint').textContent = (emergency ? '强制停止完成。' : '守护进程正常退出。') + '已断开，未检测到活动核心或匹配规则。';
+  }
+}
 async function audit() {
   receipt = report = '';
   el('notice').textContent = '';
@@ -243,6 +264,7 @@ async function audit() {
     'TUN 链  '+tun+'  ·  TProxy 链  '+tp+'  ·  DNS 特征  '+dns, '策略规则  IPv4  '+v4+'  /  IPv6  '+v6].join('\n');
   el('summary').textContent = report;
   if (state === 'residue' && key !== 'none' && session && !session.local && !session.token) receipt = key;
+  if (state === 'empty' && [dev,core,tun,tp,dns,v4,v6].some(n => n !== '0')) return 'unknown';
   return state;
 }
 el('check').onclick = () => perform(async () => { await inspect(); if (session) await audit(); });
