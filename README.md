@@ -319,7 +319,7 @@ Debug 工作流会优先从本仓库 Releases 恢复经过验证且版本匹配�
 
 也可以使用明确授权的 dev 提交触发签名发布：提交信息以 [publish-release] 开头，并包含与版本号匹配的 release-notes/v<version>.json；仍需通过相同的签名与产物检查。
 
-仓库 Actions Secrets 需要配置 RELEASE_KEYSTORE_BASE64（持久签名 keystore 的 Base64）和 RELEASE_LOCAL_PROPERTIES_BASE64（包含 KEYSTORE_PASS、ALIAS_NAME、ALIAS_PASS 的 Java properties 文件的 Base64）。不要将密钥或密码提交到仓库。后续更新应持续使用同一签名密钥。仅用于明确授权的临时测试发布时，可以使用 debug_signing=true 或 [publish-release-debug] 提交前缀。该方式使用 Android Debug 签名构建 Release 变体，跳过生产签名 Secrets，并在发布元数据及说明中标记签名类型。临时 Debug 密钥不保证后续升级兼容；更换签名证书前请备份配置。
+正式版默认使用 [Android-Signing 中央签名中心](https://github.com/YJ-Lazy/Android-Signing)，本仓库只需配置仅限中央仓库、Actions 读写权限的 `CENTRAL_SIGNING_TOKEN`，不再需要复制签名密钥和密码。工作流先构建未签名 APK，上传并请求中央签名，再核对实际签名指纹、来源和 SHA-256 后继续原有 Release 发布流程。仅明确指定 `debug_signing=true` 或 `[publish-release-debug]` 时使用临时 Debug 签名，普通 Debug 构建不受影响。统一证书与旧签名不同时，覆盖安装可能不兼容，请先备份配置。
 
 正式 Release 必须包含两个独立签名 APK、可单独安装的 DNS 增强模块 ZIP、全部五个 libbox AAR、四 ABI Root 后端压缩包、版本元数据和 SHA256SUMS。发布说明应列出组件版本、改动和文件用途。任何构建、签名、校验或上传失败时，Release 草稿都不会发布。已发布的纯核心组件 Release 会保留供后续复用；新的核心组件 Release 不会取代最新应用 Release。
 
@@ -353,3 +353,5 @@ along with this program. If not, see <http://www.gnu.org/licenses/>.
 In addition, no derivative work may use the name or imply association
 with this application without prior consent.
 ~~~
+
+中央签名测试：在 dev 分支手动运行工作流并设置 `central_sign_test=true`（不勾选 `publish_release`），或者使用 `[central-signing-test] ` 提交前缀。本次仅上传已签名的 ARM64 / universal APK，不创建应用 Release。
