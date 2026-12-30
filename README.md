@@ -313,15 +313,6 @@ Debug 工作流会优先从本仓库 Releases 恢复经过验证且版本匹配�
 
 普通 Debug 构建只上传 APK。正式应用 Release 仍会附带同一份已验证模块 ZIP，并将其嵌入 APK，但不会重新构建模块。组件 Release 标记为 prerelease，不会取代最新应用 Release。
 
-## 正式版发布
-
-正式版发布需要明确授权：在 dev 分支运行 **Build APKs and publish official releases** 工作流，并设置 publish_release=true。设置稳定版应用版本号，并递增 version.properties 中的 VERSION_CODE。填写 apk_notes、module_notes、core_notes 三份更新说明；没有变化的组件也应明确标注。普通 Debug 推送不会发布应用正式版。
-
-也可以使用明确授权的 dev 提交触发签名发布：提交信息以 [publish-release] 开头，并包含与版本号匹配的 release-notes/v<version>.json；仍需通过相同的签名与产物检查。
-
-正式版默认使用 [Android-Signing 中央签名中心](https://github.com/YJ-Lazy/Android-Signing)，本仓库只需配置仅限中央仓库、Actions 读写权限的 `CENTRAL_SIGNING_TOKEN`，不再需要复制签名密钥和密码。工作流先构建未签名 APK，上传并请求中央签名，再核对实际签名指纹、来源和 SHA-256 后继续原有 Release 发布流程。仅明确指定 `debug_signing=true` 或 `[publish-release-debug]` 时使用临时 Debug 签名，普通 Debug 构建不受影响。统一证书与旧签名不同时，覆盖安装可能不兼容，请先备份配置。
-
-正式 Release 必须包含两个独立签名 APK、可单独安装的 DNS 增强模块 ZIP、全部五个 libbox AAR、四 ABI Root 后端压缩包、版本元数据和 SHA256SUMS。发布说明应列出组件版本、改动和文件用途。任何构建、签名、校验或上传失败时，Release 草稿都不会发布。已发布的纯核心组件 Release 会保留供后续复用；新的核心组件 Release 不会取代最新应用 Release。
 
 ## 文档
 
