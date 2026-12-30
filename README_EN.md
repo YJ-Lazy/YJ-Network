@@ -306,13 +306,7 @@ Ordinary Debug builds upload only APKs. Official app releases still include the 
 
 ## Official releases
 
-Official releases are opt-in: run **Build APKs and publish official releases** on dev with publish_release=true. Set a stable application version and increment VERSION_CODE in version.properties. Fill all three notes (apk_notes, module_notes, core_notes), explicitly stating unchanged components where appropriate. Ordinary Debug pushes never publish app releases.
-
-An explicitly authorized dev commit beginning with [publish-release] can also request the signed release; it must include matching version-bound release-notes/v<version>.json and pass the same signing and asset checks.
-
-Official builds use the private [Android-Signing signing center](https://github.com/YJ-Lazy/Android-Signing) by default. Configure only `CENTRAL_SIGNING_TOKEN` (Actions read/write on the central repository exclusively); the signing keystore and passwords stay in the signing center. The workflow builds unsigned APKs, requests signing, and verifies the source, SHA-256 and certificate before publishing. For explicitly authorized temporary testing releases only, use `debug_signing=true` or the `[publish-release-debug]` prefix. A different signing certificate may prevent in-place upgrades; back up profiles before migrating.
-
-A release must include both signed standalone APKs, the separately installable DNS enhancement module ZIP, all five libbox AARs, the four-ABI Root backend archive, version metadata and SHA256SUMS. Notes list component versions, changes, and file purposes. The draft remains unpublished if any build, signature check, checksum, or upload fails. The published core-only release remains available for reuse; new core-only releases do not replace the latest application release.
+Download the ARM64 or universal APK from [Releases](https://github.com/YJ-Lazy/YJ-Network/releases/latest). Check the file against `SHA256SUMS`. Before upgrading from a build signed with a different certificate, stop active services and back up your profiles and scripts.
 
 ## Documentation
 
@@ -344,5 +338,3 @@ along with this program. If not, see <http://www.gnu.org/licenses/>.
 In addition, no derivative work may use the name or imply association
 with this application without prior consent.
 ~~~
-
-Central signing test: dispatch the dev workflow with `central_sign_test=true` (and `publish_release=false`) or use the `[central-signing-test] ` commit prefix. It uploads the verified ARM64 and universal APKs without publishing an application release.
