@@ -1,17 +1,9 @@
-name: Build APKs and publish official releases
+name: Build centrally signed Release APKs
 on:
   workflow_dispatch:
     inputs:
       publish_release:
-        description: 'Publish an official signed release (otherwise Debug only)'
-        type: boolean
-        default: false
-      central_sign_test:
-        description: 'Build and centrally sign test APKs without publishing a Release'
-        type: boolean
-        default: false
-      debug_signing:
-        description: 'Explicitly allow temporary Debug signing for a Release build'
+        description: 'Publish an official signed release (otherwise upload signed APKs only)'
         type: boolean
         default: false
       apk_notes:
@@ -48,9 +40,7 @@ concurrency:
   group: build-${{ github.ref }}
   cancel-in-progress: false
 env:
-  PUBLISH_RELEASE: ${{ (github.event_name == 'workflow_dispatch' && inputs.publish_release) || (github.event_name == 'push' && github.ref == 'refs/heads/dev' && (startsWith(github.event.head_commit.message, '[publish-release] ') || startsWith(github.event.head_commit.message, '[publish-release-debug] '))) }}
-  CENTRAL_SIGN_TEST: ${{ (github.event_name == 'workflow_dispatch' && inputs.central_sign_test && !inputs.publish_release) || (github.event_name == 'push' && github.ref == 'refs/heads/dev' && startsWith(github.event.head_commit.message, '[central-signing-test] ')) }}
-  SYJ_RELEASE_DEBUG_SIGNING: ${{ (github.event_name == 'workflow_dispatch' && inputs.publish_release && inputs.debug_signing) || (github.event_name == 'push' && github.ref == 'refs/heads/dev' && startsWith(github.event.head_commit.message, '[publish-release-debug] ')) }}
+  PUBLISH_RELEASE: ${{ (github.event_name == 'workflow_dispatch' && inputs.publish_release) || (github.event_name == 'push' && github.ref == 'refs/heads/dev' && startsWith(github.event.head_commit.message, '[publish-release] ')) }}
   CORE_VERSION: v1.15.0-alpha.18
   CORE_REF: d23e153a336c860df9c918ee823b22ce1f94bc38
   GO_VERSION: '1.27.4'
@@ -108,9 +98,6 @@ jobs:
           set -euo pipefail
           [[ "$GITHUB_REF" == refs/heads/dev ]] || { echo "Official release must be built from dev"; exit 1; }
           APP_RELEASE_TAG="$(python3 scripts/prepare-release.py preflight)"
-          if [[ "$SYJ_RELEASE_DEBUG_SIGNING" == true ]]; then
-            echo "::warning::Release variant with temporary Android Debug signing explicitly requested. Not a production signing key."
-          fi
           if gh release view "$APP_RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             test "$(gh release view "$APP_RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" == true || {
               echo "Refusing to overwrite an existing published app release"
@@ -118,7 +105,6 @@ jobs:
             }
           fi
       - name: Check central signing access
-        if: (env.PUBLISH_RELEASE == 'true' || env.CENTRAL_SIGN_TEST == 'true') && env.SYJ_RELEASE_DEBUG_SIGNING != 'true'
         env:
           GH_TOKEN: ${{ secrets.CENTRAL_SIGNING_TOKEN }}
         run: |
@@ -524,64 +510,16 @@ jobs:
           gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease --latest=false
           echo "[Permanent Enhance module](https://github.com/$GITHUB_REPOSITORY/releases/tag/$tag)" >> "$GITHUB_STEP_SUMMARY"
       - uses: gradle/actions/setup-gradle@v4
-      - name: Assemble Debug
-        if: env.PUBLISH_RELEASE != 'true' && env.CENTRAL_SIGN_TEST != 'true'
-        env:
-          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
-        run: |
-          chmod +x gradlew
-          ./gradlew --no-daemon :app:testOtherDebugUnitTest :app:assembleOtherDebug
-      - name: Prepare standalone APK files
-        if: env.PUBLISH_RELEASE != 'true' && env.CENTRAL_SIGN_TEST != 'true'
-        shell: bash
-        run: |
-          set -euo pipefail
-          shopt -s nullglob
-          mkdir -p dist-apk
-          arm64=(app/build/outputs/apk/other/debug/*arm64-v8a*.apk)
-          universal=(app/build/outputs/apk/other/debug/*universal*.apk)
-          [[ ${#arm64[@]} -eq 1 && ${#universal[@]} -eq 1 ]]
-          cp "${arm64[0]}" "dist-apk/YJ-Network-debug-arm64-v8a-${GITHUB_RUN_NUMBER}.apk"
-          cp "${universal[0]}" "dist-apk/YJ-Network-debug-universal-${GITHUB_RUN_NUMBER}.apk"
-      - name: Upload arm64-v8a APK (without ZIP)
-        if: env.PUBLISH_RELEASE != 'true' && env.CENTRAL_SIGN_TEST != 'true'
-        uses: actions/upload-artifact@v7
-        with:
-          path: dist-apk/YJ-Network-debug-arm64-v8a-${{ github.run_number }}.apk
-          archive: false
-          if-no-files-found: error
-          retention-days: 14
-          overwrite: true
-      - name: Upload universal APK (without ZIP)
-        if: env.PUBLISH_RELEASE != 'true' && env.CENTRAL_SIGN_TEST != 'true'
-        uses: actions/upload-artifact@v7
-        with:
-          path: dist-apk/YJ-Network-debug-universal-${{ github.run_number }}.apk
-          archive: false
-          if-no-files-found: error
-          retention-days: 14
-          overwrite: true
-      - name: Assemble official Release APKs
-        if: env.PUBLISH_RELEASE == 'true' || env.CENTRAL_SIGN_TEST == 'true'
+      - name: Test and assemble Release APKs
         shell: bash
         env:
           ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
-          SYJ_RELEASE_UNSIGNED: ${{ env.SYJ_RELEASE_DEBUG_SIGNING != 'true' }}
+          SYJ_RELEASE_UNSIGNED: 'true'
         run: |
           set -euo pipefail
-          if [[ "$SYJ_RELEASE_DEBUG_SIGNING" == true ]]; then
-            unset LOCAL_PROPERTIES
-            mkdir -p "$HOME/.android"
-            if [[ ! -s "$HOME/.android/debug.keystore" ]]; then
-              keytool -genkeypair -keystore "$HOME/.android/debug.keystore" -storetype JKS \
-                -storepass android -keypass android -alias androiddebugkey -keyalg RSA \
-                -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US" -noprompt
-            fi
-          fi
           chmod +x gradlew
-          ./gradlew --no-daemon :app:assembleOtherRelease
+          ./gradlew --no-daemon :app:testOtherReleaseUnitTest :app:assembleOtherRelease
       - name: Prepare unsigned APKs for central signing
-        if: (env.PUBLISH_RELEASE == 'true' || env.CENTRAL_SIGN_TEST == 'true') && env.SYJ_RELEASE_DEBUG_SIGNING != 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -593,7 +531,6 @@ jobs:
             cp "${files[0]}" "central-unsigned/YJ-Network-release-$abi.apk"
           done
       - name: Upload unsigned APKs for central signing
-        if: (env.PUBLISH_RELEASE == 'true' || env.CENTRAL_SIGN_TEST == 'true') && env.SYJ_RELEASE_DEBUG_SIGNING != 'true'
         id: central_upload
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
@@ -602,7 +539,6 @@ jobs:
           if-no-files-found: error
           retention-days: 1
       - name: Request central signing and verify returned APKs
-        if: (env.PUBLISH_RELEASE == 'true' || env.CENTRAL_SIGN_TEST == 'true') && env.SYJ_RELEASE_DEBUG_SIGNING != 'true'
         env:
           GH_TOKEN: ${{ secrets.CENTRAL_SIGNING_TOKEN }}
           ARTIFACT_ID: ${{ steps.central_upload.outputs.artifact-id }}
@@ -618,7 +554,7 @@ jobs:
             cp "central-signed/YJ-Network-release-$abi.apk" "${files[0]}"
           done
       - name: Upload centrally signed test ARM64 APK
-        if: env.CENTRAL_SIGN_TEST == 'true'
+        if: env.PUBLISH_RELEASE != 'true'
         uses: actions/upload-artifact@v7
         with:
           path: central-signed/YJ-Network-release-arm64-v8a.apk
@@ -626,7 +562,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
       - name: Upload centrally signed test universal APK
-        if: env.CENTRAL_SIGN_TEST == 'true'
+        if: env.PUBLISH_RELEASE != 'true'
         uses: actions/upload-artifact@v7
         with:
           path: central-signed/YJ-Network-release-universal.apk

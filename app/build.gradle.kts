@@ -99,7 +99,6 @@ android {
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = when {
-                System.getenv("SYJ_RELEASE_DEBUG_SIGNING") == "true" -> signingConfigs.getByName("debug")
                 System.getenv("SYJ_RELEASE_UNSIGNED") == "true" -> null
                 else -> signingConfigs.getByName("release")
             }
