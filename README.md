@@ -344,5 +344,3 @@ along with this program. If not, see <http://www.gnu.org/licenses/>.
 In addition, no derivative work may use the name or imply association
 with this application without prior consent.
 ~~~
-
-中央签名测试：在 dev 分支手动运行工作流并设置 `central_sign_test=true`（不勾选 `publish_release`），或者使用 `[central-signing-test] ` 提交前缀。本次仅上传已签名的 ARM64 / universal APK，不创建应用 Release。
