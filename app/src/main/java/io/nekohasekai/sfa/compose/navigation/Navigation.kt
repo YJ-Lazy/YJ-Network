@@ -275,6 +275,16 @@ fun NavHost(
             RouteScreen(navController, serviceStatus)
         }
 
+        composable(
+            route = "tools/enhanced_routes",
+            enterTransition = slideInFromRight,
+            exitTransition = slideOutToLeft,
+            popEnterTransition = slideInFromLeft,
+            popExitTransition = slideOutToRight,
+        ) {
+            RouteScreen(navController, serviceStatus, enhanced = true)
+        }
+
         // Tools subscreens with slide animations
         composable(
             route = "tools/network_quality",

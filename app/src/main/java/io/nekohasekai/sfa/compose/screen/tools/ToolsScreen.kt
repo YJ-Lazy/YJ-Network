@@ -373,7 +373,15 @@ fun ToolsScreen(
             modifier = Modifier.padding(horizontal = 32.dp, vertical = 8.dp),
         )
 
-        if (remoteServer == null) NetworkEntry(navController)
+        if (remoteServer == null) {
+            NetworkEntry(navController, enhanced = true)
+            NetworkEntry(navController)
+            if (android.os.Build.VERSION.SDK_INT >= 26) {
+                Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    io.nekohasekai.sfa.compose.screen.settings.RootDiagnosticsPanel()
+                }
+            }
+        }
 
         Card(
             modifier = Modifier

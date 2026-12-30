@@ -24,13 +24,48 @@ import org.json.JSONObject
 import java.io.File
 import java.util.concurrent.atomic.AtomicLong
 
+internal data class CaptureScope(val enabled: Boolean, val include: Boolean, val packages: Set<String>) {
+    fun accepts(target: String): Boolean =
+        enabled && !target.startsWith("host/") &&
+            ((target.startsWith("0/") && target.substringAfter('/') in packages) == include)
+
+    companion object {
+        fun current() = CaptureScope(Settings.perAppProxyEnabled,
+            Settings.getEffectivePerAppProxyMode() == Settings.PER_APP_PROXY_INCLUDE,
+            Settings.getEffectivePerAppProxyList().toSet())
+    }
+}
+
+internal fun combineRoutes(base: RouteBook, extra: RouteBook, scope: CaptureScope): RouteBook {
+    val first = if (extra.enabled) extra.entries.filter { it.enabled && scope.accepts(it.target) } else emptyList()
+    val overrides = first.map { it.target to it.whenOn }.toSet()
+    val remaining = if (!base.enabled) emptyList() else base.entries.filter {
+        it.enabled && (!scope.enabled || it.hotspot || scope.accepts(it.target)) &&
+            (it.target to it.whenOn) !in overrides
+    }
+    return base.copy(enabled = first.isNotEmpty() || remaining.isNotEmpty(),
+        keepCell = base.enabled && base.keepCell, entries = first + remaining)
+}
+
 internal object RouteStore {
-    private fun file(context: Context, id: Long, root: Boolean) =
-        AtomicFile(File(context.noBackupFilesDir, "routes-$id-" + (if (root) "root" else "vpn") + ".json"))
+    private fun file(context: Context, id: Long, root: Boolean, enhanced: Boolean = false) =
+        AtomicFile(File(context.noBackupFilesDir, (if (enhanced) "enhanced-$id-" else "routes-$id-") + (if (root) "root" else "vpn") + ".json"))
 
     @Synchronized
     fun read(context: Context, id: Long, root: Boolean): RouteBook {
-        val f = file(context, id, root)
+        return preview(context, id, root, false, raw(context, id, root, false))
+    }
+
+    @Synchronized
+    fun preview(context: Context, id: Long, root: Boolean, enhanced: Boolean, draft: RouteBook): RouteBook {
+        val base = if (enhanced) raw(context, id, root, false) else draft
+        val extra = if (enhanced) draft else raw(context, id, root, true)
+        return combineRoutes(base, extra, CaptureScope.current())
+    }
+
+    @Synchronized
+    fun raw(context: Context, id: Long, root: Boolean, enhanced: Boolean): RouteBook {
+        val f = file(context, id, root, enhanced)
         return try {
             RouteBook.decode(f.readFully().toString(Charsets.UTF_8))
         } catch (e: java.io.FileNotFoundException) {
@@ -40,9 +75,9 @@ internal object RouteStore {
     }
 
     @Synchronized
-    fun save(context: Context, id: Long, root: Boolean, book: RouteBook) {
+    fun save(context: Context, id: Long, root: Boolean, book: RouteBook, enhanced: Boolean = false) {
         require(id > 0 && id == Settings.selectedProfile) { "Select the profile again" }
-        write(file(context, id, root), book.encode())
+        write(file(context, id, root, enhanced), book.encode())
     }
 
     fun write(file: AtomicFile, json: String) {
@@ -60,6 +95,8 @@ internal object RouteStore {
     fun remove(context: Context, id: Long) {
         file(context, id, true).delete()
         file(context, id, false).delete()
+        file(context, id, true, true).delete()
+        file(context, id, false, true).delete()
     }
 }
 

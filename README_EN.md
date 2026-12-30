@@ -42,7 +42,7 @@ Manual and scheduled updates start from the original subscription. If fetching, 
 
 ## Network routing and diagnostics
 
-Open **Tools → Network routing** or **Settings → Service → Network routing**. Save per-profile rules while stopped. Root and VPN have independent settings. Routing is opt-in and changes only the runtime copy.
+Open **Tools → Network routing**. **Tools → Enhanced routing** supports bulk assignments for selected allowlist apps or unselected blocklist apps. Out-of-scope rules pause until eligible again. Root diagnostics moved to Tools. Save per-profile rules while stopped. Root and VPN have independent settings. Routing is opt-in and changes only the runtime copy.
 
 - Root TUN, TProxy and eBPF support app and user assignments, hotspot IPv4 sources, preferred and backup links, and optional cellular requests. Android VPN uses package and network conditions. Secondary Wi-Fi and simultaneous SIM data require device support.
 - Compare planned routes with live core connections, inspect per-link DNS manually and review interface or system UID usage. Link changes can restart the Root session and interrupt traffic. Reject rules only cover matching captured traffic.

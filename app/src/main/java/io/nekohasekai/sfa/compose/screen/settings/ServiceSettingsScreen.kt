@@ -69,7 +69,6 @@ import io.nekohasekai.sfa.R
 import io.nekohasekai.sfa.bg.ServiceConnection
 import io.nekohasekai.sfa.compose.base.UiEvent
 import io.nekohasekai.sfa.compose.base.rememberApplyServiceChangeNotifier
-import io.nekohasekai.sfa.compose.screen.routing.NetworkEntry
 import io.nekohasekai.sfa.compose.topbar.LocalScaffoldPadding
 import io.nekohasekai.sfa.compose.topbar.OverrideTopBar
 import io.nekohasekai.sfa.constant.ServiceMode
@@ -311,22 +310,6 @@ fun ServiceSettingsScreen(
             }
         }
 
-        Text(
-            stringResource(R.string.yj_network_tools),
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(start = 32.dp, top = 20.dp, bottom = 8.dp),
-        )
-        Card(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-        ) {
-            NetworkEntry(navController, grouped = true)
-            if (Build.VERSION.SDK_INT >= 26) {
-                HorizontalDivider(Modifier.padding(start = 64.dp, end = 16.dp))
-                RootDiagnosticsPanel()
-            }
-        }
         RootSessionPanel(serviceStatus)
         RootExtraSettings(rootMode, serviceStatus)
         Spacer(Modifier.height(12.dp))

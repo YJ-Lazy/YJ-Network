@@ -70,10 +70,12 @@ private fun Picker(t: Labels, label: String, values: List<Pair<String, String>>,
 @Composable
 internal fun RouteEditor(
     t: Labels, existing: Assignment?, root: Boolean, tags: List<String>, env: Environment, requestedSim: Int?,
-    dismiss: () -> Unit, save: (Assignment) -> Unit,
+    capture: CaptureScope?, dismiss: () -> Unit, save: (List<Assignment>) -> Unit,
 ) {
     val context = LocalContext.current
     var target by remember { mutableStateOf(existing?.target.orEmpty()) }
+    var selected by remember { mutableStateOf(setOf<String>()) }
+    val batch = capture != null && existing == null
     var via by remember { mutableStateOf(existing?.via ?: "@direct") }
     var primary by remember { mutableStateOf(existing?.primary ?: "auto") }
     var backup by remember { mutableStateOf(existing?.backup ?: "block") }
@@ -95,22 +97,23 @@ internal fun RouteEditor(
     LaunchedEffect(extras) {
         apps = null
         failed = false
-        try { apps = withContext(Dispatchers.IO) { targets(context, extras) } }
+        try { apps = withContext(Dispatchers.IO) { targets(context, extras).filter { capture == null || capture.accepts(it.first) } } }
         catch (_: Exception) { failed = true }
     }
     val routeTarget = if (host) "host/$ip" else target
-    val valid = (if (host) RoutePolicy.validHost(ip) else target.isNotEmpty() && !target.startsWith("host/")) &&
+    val valid = (capture == null || capture.accepts(target)) && (if (host) RoutePolicy.validHost(ip) else target.isNotEmpty() && !target.startsWith("host/")) &&
         (scene != "ssid" || ssid.isNotBlank()) && (via == "@reject" || primary == "auto" || primary != backup) &&
         (via in tags || via in setOf("@reject", "@direct"))
     AlertDialog(onDismissRequest = dismiss, title = { Text(t("编辑出口", "Edit route")) }, text = {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (root) {
-                Choices(listOf("app", "host"), if (host) "host" else "app",
+                if (capture == null) Choices(listOf("app", "host"), if (host) "host" else "app",
                     { if (it == "app") t("应用", "App") else t("热点设备", "Hotspot") }) { host = it == "host" }
                 TextButton(onClick = { extras = !extras }) {
-                    Text(if (extras) t("仅显示主用户", "Owner only") else t("读取分身与热点设备（Root）", "Scan profiles and clients (Root)"))
+                    Text(if (capture != null && !extras) t("读取分身（Root）", "Scan profiles (Root)") else if (extras) t("仅显示主用户", "Owner only") else t("读取分身与热点设备（Root）", "Scan profiles and clients (Root)"))
                 }
             }
+            if (batch && selected.isNotEmpty()) Hint(t("已选择 ", "Selected ") + selected.size)
             if (host) {
                 OutlinedTextField(ip, { ip = it.trim() }, Modifier.fillMaxWidth(), label = { Text(t("设备内网 IPv4", "Client LAN IPv4")) },
                     singleLine = true, isError = ip.isNotBlank() && !RoutePolicy.validHost(ip))
@@ -149,11 +152,38 @@ internal fun RouteEditor(
         }
     }, confirmButton = {
         TextButton(enabled = valid, onClick = {
-            save(Assignment(routeTarget, via, if (via == "@reject") "auto" else primary, backup,
-                if (scene == "ssid") "ssid:$ssid" else scene, existing?.enabled ?: true))
+            save((if (batch) selected else setOf(routeTarget)).map { key -> Assignment(key, via, if (via == "@reject") "auto" else primary, backup,
+                if (scene == "ssid") "ssid:$ssid" else scene, existing?.enabled ?: true) })
         }) { Text(t("确定", "Done")) }
     }, dismissButton = { TextButton(onClick = dismiss) { Text(t("取消", "Cancel")) } })
-    if (picker == "apps") {
+    if (picker == "apps" && batch) {
+        var query by remember { mutableStateOf("") }
+        var draft by remember { mutableStateOf(selected) }
+        val results = apps.orEmpty().filter { it.first.contains(query.trim(), true) || it.second.contains(query.trim(), true) }
+        AlertDialog(onDismissRequest = { picker = "" }, title = { Text(t("选择应用", "Choose apps") + " · " + draft.size) },
+            text = {
+                Column {
+                    OutlinedTextField(query, { query = it }, singleLine = true, label = { Text(t("搜索名称或包名", "Name or package")) })
+                    LazyColumn(Modifier.heightIn(max = 350.dp)) {
+                        if (results.isEmpty()) item { Hint(t("当前名单下无匹配应用", "No eligible apps match")) }
+                        items(results) { (key, name) ->
+                            Row(Modifier.fillMaxWidth().clickable {
+                                draft = if (key in draft) draft - key else draft + key
+                            }.padding(vertical = 8.dp)) {
+                                Checkbox(key in draft, null)
+                                Column(Modifier.padding(start = 8.dp)) { Text(name); Hint(t.target(key)) }
+                            }
+                        }
+                    }
+                }
+            }, confirmButton = {
+                TextButton(enabled = draft.isNotEmpty(), onClick = {
+                    selected = draft
+                    target = draft.first()
+                    picker = ""
+                }) { Text(t("确定", "Done")) }
+            }, dismissButton = { TextButton(onClick = { picker = "" }) { Text(t("取消", "Cancel")) } })
+    } else if (picker == "apps") {
         Picker(t, if (host) t("设备", "Clients") else t("应用", "Apps"),
             apps.orEmpty().filter { it.first.startsWith("host/") == host }, { picker = "" }) {
             if (host) ip = it.substringAfter('/') else target = it

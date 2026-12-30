@@ -11,7 +11,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.outlined.AccountTree
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -25,7 +24,6 @@ import androidx.navigation.NavController
 import io.nekohasekai.sfa.R
 import io.nekohasekai.sfa.bg.BoxService
 import io.nekohasekai.sfa.bg.RootDaemonService
-import io.nekohasekai.sfa.compose.component.ServiceLinkRow
 import io.nekohasekai.sfa.compose.topbar.LocalScaffoldPadding
 import io.nekohasekai.sfa.compose.topbar.OverrideTopBar
 import io.nekohasekai.sfa.constant.ServiceMode
@@ -64,15 +62,11 @@ internal class Labels(private val chinese: Boolean) {
 }
 
 @Composable
-internal fun NetworkEntry(nav: NavController, grouped: Boolean = false) {
+internal fun NetworkEntry(nav: NavController, enhanced: Boolean = false) {
     @Suppress("DEPRECATION") val t = Labels(LocalConfiguration.current.locale.language == "zh")
-    val title = t("网络分流与诊断", "Network routing")
-    val summary = t("分应用出口、网络拓扑、流量与修复", "App routes, topology, usage and repair")
-    val openRoutes: () -> Unit = { nav.navigate("tools/network_routes") }
-    if (grouped) {
-        ServiceLinkRow(Icons.Outlined.AccountTree, title, summary, onClick = openRoutes)
-        return
-    }
+    val title = if (enhanced) t("强化分流", "Enhanced routing") else t("网络分流与诊断", "Network routing")
+    val summary = if (enhanced) t("按黑白名单筛选应用，批量指定出口", "Batch routes within the active app list") else t("分应用出口、网络拓扑、流量与修复", "App routes, topology, usage and repair")
+    val openRoutes: () -> Unit = { nav.navigate(if (enhanced) "tools/enhanced_routes" else "tools/network_routes") }
     Card(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).clickable(onClick = openRoutes),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
@@ -119,11 +113,12 @@ private fun Toggle(title: String, value: Boolean, enabled: Boolean, changed: (Bo
     }
 }
 
-private data class Workspace(val name: String, val book: RouteBook, val tags: List<String>)
+private data class Workspace(val name: String, val book: RouteBook, val other: RouteBook, val tags: List<String>)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun RouteScreen(nav: NavController, status: Status) {
+internal fun RouteScreen(nav: NavController, status: Status, enhanced: Boolean = false) {
+    val capture = CaptureScope.current()
     val context = LocalContext.current
     @Suppress("DEPRECATION") val t = Labels(LocalConfiguration.current.locale.language == "zh")
     val root = ServiceMode.isRoot(Settings.rootMode)
@@ -143,7 +138,7 @@ internal fun RouteScreen(nav: NavController, status: Status) {
     val remote by RemoteControlManager.remoteServer.collectAsState()
     val stopped = status == Status.Stopped && !RootDaemonService.managing && !BoxService.managing
     val editable = stopped && remote == null && !saving && workspace != null
-    val title = t("网络分流与诊断", "Network routing")
+    val title = if (enhanced) t("强化分流", "Enhanced routing") else t("网络分流与诊断", "Network routing")
     OverrideTopBar {
         TopAppBar(title = { Text(title) }, navigationIcon = {
             IconButton(onClick = { nav.navigateUp() }) {
@@ -157,7 +152,7 @@ internal fun RouteScreen(nav: NavController, status: Status) {
             val value = withContext(Dispatchers.IO) {
                 val selected = ProfileManager.get(profile) ?: return@withContext null
                 val content = JSONObject(File(selected.typed.path).readText())
-                Workspace(selected.name, RouteStore.read(context, profile, root), RouteCompiler(content).tags.sorted())
+                Workspace(selected.name, RouteStore.raw(context, profile, root, enhanced), RouteStore.raw(context, profile, root, !enhanced), RouteCompiler(content).tags.sorted())
             }
             workspace = value
             if (value != null) book = value.book
@@ -174,7 +169,7 @@ internal fun RouteScreen(nav: NavController, status: Status) {
         }
     }
     Column(Modifier.fillMaxSize().padding(LocalScaffoldPadding.current).padding(horizontal = 16.dp)) {
-        Choices(tabs.keys.toList(), tab, { tabs.getValue(it) }) { tab = it }
+        if (!enhanced) Choices(tabs.keys.toList(), tab, { tabs.getValue(it) }) { tab = it }
         if (remote != null) {
             Text(t("请先返回本机服务。", "Switch back to the local service."))
             return@Column
@@ -184,13 +179,28 @@ internal fun RouteScreen(nav: NavController, status: Status) {
             "usage" -> Statistics(t)
             "check" -> Diagnostics(t, current, stopped)
             else -> {
-                val active = if (root) RoutePolicy.decide(book, current) else emptyList()
+                val preview = workspace?.other?.let { other ->
+                    if (enhanced) combineRoutes(other, book, capture) else combineRoutes(book, other, capture)
+                }
+                val active = if (root && preview != null) RoutePolicy.decide(preview, current) else emptyList()
                 val dirty = workspace?.book?.let { it != book } == true
                 LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp),
                     contentPadding = PaddingValues(vertical = 8.dp)) {
                     item {
                         Panel((if (root) ServiceMode.daemonMode(Settings.rootMode).uppercase() else "VPN") +
                             "   ·   " + (workspace?.name ?: "—")) {
+                            if (enhanced) {
+                                Hint(when {
+                                    !capture.enabled -> t("请先在设置中开启分应用代理。强化规则已暂停。", "Enable per-app proxy in Settings. Enhanced rules are paused.")
+                                    capture.include -> t("白名单 · 仅已勾选应用可参与", "Allowlist · selected apps only")
+                                    else -> t("黑名单 · 仅未勾选应用可参与", "Blocklist · unselected apps only")
+                                })
+                                Toggle(t("启用强化分流", "Enable enhanced routing"), book.enabled, editable && (capture.enabled || book.enabled)) {
+                                    book = book.copy(enabled = it)
+                                }
+                                Hint(t("同一应用和场景优先使用强化规则。场景优先于默认规则。网络及订阅优先级沿用普通分流设置。",
+                                    "Enhanced rules win for the same app and scene. Scenes precede defaults. Network and subscription preferences are shared."))
+                            } else {
                             Toggle(t("启用当前配置的分流", "Enable rules for this profile"), book.enabled, editable) {
                                 book = book.copy(enabled = it)
                             }
@@ -224,28 +234,31 @@ internal fun RouteScreen(nav: NavController, status: Status) {
                                 Hint(t("支持 Root TUN、TProxy、eBPF。网络切换时会重建受影响的会话，连接可能中断。阻断仅对核心已接管且命中规则的连接生效。",
                                     "Root TUN, TProxy and eBPF. Link changes may restart the session. Blocking only covers captured, matching traffic."))
                             }
+                            }
                             if (!stopped) Hint(t("停止服务后可编辑。", "Stop the service to edit."))
                         }
                     }
                     item {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(t("应用与设备", "Apps and clients") + "  ·  " + book.entries.size,
+                            Text((if (enhanced) t("应用规则", "App rules") else t("应用与设备", "Apps and clients")) + "  ·  " + book.entries.size,
                                 Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                            OutlinedButton(onClick = { editing = -1 }, enabled = editable) { Text(t("添加", "Add")) }
+                            OutlinedButton(onClick = { editing = -1 }, enabled = editable && (!enhanced || capture.enabled)) { Text(t("添加", "Add")) }
                         }
                     }
                     if (book.entries.isEmpty()) item {
-                        Hint(if (root) t("可为每个应用、分身或热点 IP 选择出口和备用链路。",
+                        Hint(if (enhanced) t("可搜索、多选。保存时替换同应用、同场景的强化规则。", "Multi-select replaces enhanced rules for the same app and scene.") else if (root) t("可为每个应用、分身或热点 IP 选择出口和备用链路。",
                             "Choose an outbound and backup link per app, work profile or hotspot IP.")
                         else t("VPN 按包名匹配应用，支持 Wi-Fi、指定 SSID 和移动数据场景。", "VPN uses package names, Wi-Fi, SSID and mobile conditions."))
                     }
                     itemsIndexed(book.entries) { index, entry ->
+                        val paused = !entry.hotspot && (enhanced || capture.enabled) && !capture.accepts(entry.target)
                         val hit = active.firstOrNull { it.rule == entry }
                         Panel(t.target(entry.target)) {
+                            if (paused) Hint(t("名单范围外 · 已暂停", "Outside capture range · paused"))
                             Text(t.channel(entry.whenOn) + "   ·   " + t.via(entry.via))
                             if (root && entry.via != "@reject") Hint(t.channel(entry.primary) +
                                 (if (entry.primary == "auto") "" else "  →  " + t.channel(entry.backup)))
-                            if (hit != null) Text(t("预计匹配  ", "Preview  ") + when {
+                            if (!paused && hit != null) Text(t("预计匹配  ", "Preview  ") + when {
                                 hit.blocked -> t.via("@reject")
                                 else -> (hit.iface ?: t.channel("auto")) + if (hit.fallback) t("（备用）", " (backup)") else ""
                             }, color = MaterialTheme.colorScheme.primary)
@@ -253,7 +266,7 @@ internal fun RouteScreen(nav: NavController, status: Status) {
                                 Switch(checked = entry.enabled, enabled = editable, onCheckedChange = { enabled ->
                                     book = book.copy(entries = book.entries.toMutableList().apply { set(index, entry.copy(enabled = enabled)) })
                                 })
-                                TextButton(enabled = editable, onClick = { editing = index }) { Text(t("编辑", "Edit")) }
+                                TextButton(enabled = editable && !paused, onClick = { editing = index }) { Text(t("编辑", "Edit")) }
                                 if (index > 0) TextButton(enabled = editable, onClick = {
                                     book = book.copy(entries = book.entries.toMutableList().apply { add(index - 1, removeAt(index)) })
                                 }) { Text(t("上移", "Up")) }
@@ -275,18 +288,19 @@ internal fun RouteScreen(nav: NavController, status: Status) {
                         scope.launch {
                             try {
                                 withContext(Dispatchers.IO) {
-                                    if (snapshot.enabled) {
+                                    val effective = RouteStore.preview(context, profile, root, enhanced, snapshot)
+                                    if (effective.enabled) {
                                         val selected = requireNotNull(ProfileManager.get(profile))
                                         val raw = File(selected.typed.path).readText()
                                         val config = JSONObject(raw)
                                         if (root) {
                                             RuntimeRules.root(context, config, Settings.rootMode, "preview",
                                                 Settings.rootHotspotInterfaces.split(Regex("[,\\s]+")).filter { it.isNotBlank() },
-                                                snapshot, current)
-                                        } else RoutePolicy.validate(snapshot, false, RouteCompiler(config).tags)
+                                                effective, current)
+                                        } else RoutePolicy.validate(effective, false, RouteCompiler(config).tags)
                                     }
                                     check(!RootDaemonService.managing && !BoxService.managing)
-                                    RouteStore.save(context, profile, root, snapshot)
+                                    RouteStore.save(context, profile, root, snapshot, enhanced)
                                 }
                                 workspace = workspace?.copy(book = snapshot)
                                 problem = ""
@@ -302,10 +316,16 @@ internal fun RouteScreen(nav: NavController, status: Status) {
     }
     val index = editing
     if (index != null && editable) {
-        RouteEditor(t, book.entries.getOrNull(index), root, workspace?.tags.orEmpty(), current, book.keepSim,
-            dismiss = { editing = null }) { item ->
+        RouteEditor(t, book.entries.getOrNull(index), root, workspace?.tags.orEmpty(), current, if (enhanced) workspace?.other?.keepSim else book.keepSim,
+            capture = if (enhanced) capture else null, dismiss = { editing = null }) { items ->
             val next = book.entries.toMutableList()
-            if (index < 0) next.add(item) else next[index] = item
+            if (index < 0) {
+                if (enhanced) {
+                    val keys = items.map { it.target to it.whenOn }.toSet()
+                    next.removeAll { (it.target to it.whenOn) in keys }
+                }
+                next.addAll(items)
+            } else next[index] = items.single()
             book = book.copy(entries = next)
             editing = null
             problem = ""
