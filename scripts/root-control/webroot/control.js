@@ -150,8 +150,8 @@ async function perform(action) {
 el('force').onclick = () => {
   if (busy || !forceAvailable) return;
   ++revision; repairing = 'force';
-  el('question').textContent = '紧急强制停止所有 AsteriskBOX？';
-  el('detail').textContent = '扫描所有应用包名下的 AsteriskBOX 守护进程，逐个发送 SIGTERM；超时后重新核验 PID、可执行文件和会话 UUID，再发送 SIGKILL。会停止其他 AsteriskBOX 实例并立即中断其网络连接，不会停止其他类型的进程。退出后将清理与本次开机记录完全匹配的残留规则。';
+  el('question').textContent = '停止所有 AsteriskBOX 及残留的 YJ 核心？';
+  el('detail').textContent = '扫描所有应用包名下的 AsteriskBOX 守护进程，逐个发送 SIGTERM；超时后重新核验 PID、可执行文件和会话 UUID，再发送 SIGKILL。会停止其他 AsteriskBOX 实例并立即中断其网络连接，随后仅停止已核验属于 YJ-Network 的残留 sing-box 核心，包括覆盖安装前的旧进程。退出后将清理与本次开机记录完全匹配的残留规则。';
   el('accept').textContent = '强制停止'; el('confirm').hidden = false; el('toggle').disabled = true;
 };
 el('toggle').onclick = () => {
@@ -172,7 +172,7 @@ el('accept').onclick = () => {
   if (repairing === 'force') {
     repairing = false;
     perform(async () => {
-      el('hint').textContent = '正在扫描并停止所有 AsteriskBOX 守护进程…';
+      el('hint').textContent = '正在停止守护进程并检查 YJ 核心残留…';
       const result = await run(ctl + ' force-stop CONFIRM', 22000);
       await inspect();
       await verifyDisconnect(result, true);

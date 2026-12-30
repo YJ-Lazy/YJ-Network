@@ -88,6 +88,25 @@ static int meter_socket(void) {
         self.assertEqual(force(), (1, ["no_match"]))
         self.fixture(deleted=True)
         self.assertEqual(force(), (0, ["term", "closed"]))
+        core = EXE.replace('libasteriskd.so', 'libsing-box.so')
+        config = CONFIG.replace('asteriskd.json', 'config.json')
+        def orphan(exe=core, path=config, extra=()):
+            self.fixture(exe=exe, deleted=True)
+            argv = [exe, 'run', '--disable-color', '-D', '/data/user/0/com.yjlazy.singbox/files',
+                    '-c', path, *extra]
+            (self.proc / 'cmdline').write_bytes(('\0'.join(argv) + '\0').encode())
+        orphan()
+        self.assertEqual(force(), (0, ["term", "closed"]))
+        orphan(core.replace('singbox-', 'other-'), config.replace('singbox/', 'other/'))
+        self.assertEqual(force(), (1, ["no_match"]))
+        orphan(path=config.replace('syj-root/', 'other/'))
+        self.assertEqual(force(), (1, ["no_match"]))
+        orphan(extra=['--unexpected'])
+        self.assertEqual(force(), (1, ["no_match"]))
+        orphan()
+        (self.proc / 'status').write_text("Uid: 10234 10234 10234 10234\n")
+        self.assertEqual(force(), (1, ["no_match"]))
+        (self.proc / 'status').write_text("Uid: 10000 0 0 0\n")
         self.fixture(action="monitor")
         self.assertEqual(force(FIRST_FD="0"), (1, ["term", "unknown"]))
 

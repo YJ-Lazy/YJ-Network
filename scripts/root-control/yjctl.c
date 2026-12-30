@@ -21,7 +21,7 @@
 #define REPLY "{\"protocolVersion\":2,\"requestId\":\"%s\",\"result\":{\"code\":\"ok\",\"snapshot\":"
 struct session {
     char token[56], mode[16], phase[24];
-    int pid;
+    int pid, core;
 };
 enum state { IDLE, OWNED, UNVERIFIED, UNKNOWN };
 
@@ -48,7 +48,7 @@ static int valid_package(const char *s, size_t n) {
     }
     return dot;
 }
-static int valid_exe(const char *path, char *package, size_t package_size) {
+static int valid_exe(const char *path, char *package, size_t package_size, int core) {
     const char *p = path;
     if (!strncmp(p, "/mnt/expand/", 12)) {
         p += 12;
@@ -68,33 +68,44 @@ static int valid_exe(const char *path, char *package, size_t package_size) {
     if (!dash || !valid_package(p, dash - p) || !segment(dash + 1, slash - dash - 1)) return 0;
     const char *const abis[] = {"/lib/arm64/libasteriskd.so", "/lib/arm/libasteriskd.so",
         "/lib/x86/libasteriskd.so", "/lib/x86_64/libasteriskd.so", NULL};
-    if (!member(slash, abis) || (size_t)(dash-p) >= package_size) return 0;
+    const char *const cores[] = {"/lib/arm64/libsing-box.so", "/lib/arm/libsing-box.so",
+        "/lib/x86/libsing-box.so", "/lib/x86_64/libsing-box.so", NULL};
+    if (!member(slash, core ? cores : abis) || (size_t)(dash-p) >= package_size) return 0;
     memcpy(package, p, dash-p);
     package[dash-p] = 0;
     return 1;
 }
 
 static int valid_args(const char *exe, const char *package, const char *data, size_t size, struct session *s) {
-    const char *args[4];
-    for (int i = 0; i < 4; ++i) {
+    const char *args[7];
+    for (int i = 0; i < (s->core ? 7 : 4); ++i) {
         const char *end = memchr(data, 0, size);
         if (!end) return 0;
         args[i] = data;
         size -= (size_t)(end - data) + 1;
         data = end + 1;
     }
-    if (size || strcmp(args[0], exe) || (strcmp(args[1], "start") && strcmp(args[1], "monitor"))
-        || strcmp(args[2], "--config")) return 0;
+    if (size || strcmp(args[0], exe)) return 0;
+    if (s->core) {
+        // Pinned asteriskd process/core.c and RootDaemonConfig.kt.
+        if (strcmp(package, PACKAGE) || strcmp(args[1], "run") ||
+            strcmp(args[2], "--disable-color") || strcmp(args[3], "-D") ||
+            args[4][0] != '/' || strcmp(args[5], "-c")) return 0;
+    } else if ((strcmp(args[1], "start") && strcmp(args[1], "monitor")) ||
+               strcmp(args[2], "--config")) return 0;
+    const char *config = args[s->core ? 6 : 3];
+    const char *file = s->core ? "/config.json" : "/asteriskd.json";
     char prefix[384];
     int n = snprintf(prefix, sizeof(prefix), "/data/user/0/%s/files/", package);
-    if (n <= 0 || (size_t)n >= sizeof(prefix) || strncmp(args[3], prefix, n)) {
+    if (n <= 0 || (size_t)n >= sizeof(prefix) || strncmp(config, prefix, n)) {
         n = snprintf(prefix, sizeof(prefix), "/data/data/%s/files/", package);
-        if (n <= 0 || (size_t)n >= sizeof(prefix) || strncmp(args[3], prefix, n)) return 0;
+        if (n <= 0 || (size_t)n >= sizeof(prefix) || strncmp(config, prefix, n)) return 0;
     }
-    const char *id = strstr(args[3] + n, "session-");
-    if (!id || (id != args[3] + n && id[-1] != '/') ||
-        strlen(id + 8) != 36 + strlen("/asteriskd.json") ||
-        strcmp(id + 8 + 36, "/asteriskd.json")) return 0;
+    if (s->core && strncmp(config + n, "syj-root/session-", 17)) return 0;
+    const char *id = strstr(config + n, "session-");
+    if (!id || (id != config + n && id[-1] != '/') ||
+        strlen(id + 8) != 36 + strlen(file) ||
+        strcmp(id + 8 + 36, file)) return 0;
     id += 8;
     for (int i = 0; i < 36; ++i) {
         int dash = i == 8 || i == 13 || i == 18 || i == 23;
@@ -115,7 +126,7 @@ static int identify_pid(struct session *s) {
     const char suffix[] = " (deleted)";
     if (len >= (ssize_t)sizeof(suffix) && !strcmp(exe + len - (sizeof(suffix)-1), suffix))
         exe[len - (sizeof(suffix)-1)] = 0;
-    if (!valid_exe(exe, package, sizeof(package))) return 0;
+    if (!valid_exe(exe, package, sizeof(package), s->core)) return 0;
     snprintf(name, sizeof(name), "/proc/%d/cmdline", s->pid);
     int f = open(name, O_RDONLY | O_CLOEXEC);
     if (f < 0) return 0;
@@ -178,7 +189,7 @@ static int root_uid(pid_t pid) {
     return found;
 }
 static int force_target_alive(const struct force_target *t) {
-    struct session current = {.pid = t->pid};
+    struct session current = {.pid = t->pid, .core = t->identity.core};
     return root_uid(t->pid) && identify_pid(&current) &&
         !strcmp(current.token, t->identity.token) && process_start_time(t->pid) == t->started;
 }
@@ -194,7 +205,10 @@ static int scan_targets(struct force_target *targets) {
         pid_t pid = (pid_t)n;
         if (!root_uid(pid)) continue;
         struct session identity = {.pid = pid};
-        if (!identify_pid(&identity)) continue;
+        if (!identify_pid(&identity)) {
+            identity.core = 1;
+            if (!identify_pid(&identity)) continue;
+        }
         unsigned long long started = process_start_time(pid);
         if (!started || count == 128) { closedir(proc); return -1; }
         targets[count].pid = pid;
@@ -261,30 +275,38 @@ static int request(int fd, const char *method, struct session *s) {
     return !stop || !strcmp(phase, "stopped");
 }
 
+static int stop_group(struct force_target *targets, size_t count, int core) {
+    // Graceful termination first, then force-kill only the same verified process.
+    for (size_t i = 0; i < count; ++i)
+        if (targets[i].identity.core == core && force_target_alive(&targets[i])) (void)kill(targets[i].pid, SIGTERM);
+    for (int retry = 0; retry < (core ? 20 : 80); ++retry) {
+        int alive = 0;
+        for (size_t i = 0; i < count; ++i)
+            if (targets[i].identity.core == core) alive += force_target_alive(&targets[i]);
+        if (!alive) return 1;
+        usleep(100000);
+    }
+    for (size_t i = 0; i < count; ++i)
+        if (targets[i].identity.core == core && force_target_alive(&targets[i])) (void)kill(targets[i].pid, SIGKILL);
+    for (int retry = 0; retry < 20; ++retry) {
+        int alive = 0;
+        for (size_t i = 0; i < count; ++i)
+            if (targets[i].identity.core == core) alive += force_target_alive(&targets[i]);
+        if (!alive) return 1;
+        usleep(100000);
+    }
+    return 0;
+}
+
 static int force_stop(void) {
     struct force_target targets[128];
     int found = scan_targets(targets);
     if (found < 0) return report("unknown", 1);
     if (!found) return report("no_match", 1);
     size_t count = (size_t)found;
-    // Graceful termination first, then force-kill only the same verified process.
-    for (size_t i = 0; i < count; ++i)
-        if (force_target_alive(&targets[i])) (void)kill(targets[i].pid, SIGTERM);
-    for (int retry = 0; retry < 80; ++retry) {
-        int alive = 0;
-        for (size_t i = 0; i < count; ++i) alive += force_target_alive(&targets[i]);
-        if (!alive) goto verify;
-        usleep(100000);
-    }
-    for (size_t i = 0; i < count; ++i)
-        if (force_target_alive(&targets[i])) (void)kill(targets[i].pid, SIGKILL);
-    for (int retry = 0; retry < 20; ++retry) {
-        int alive = 0;
-        for (size_t i = 0; i < count; ++i) alive += force_target_alive(&targets[i]);
-        if (!alive) goto verify;
-        usleep(100000);
-    }
-verify:
+    // Never signal a replacement launched after the initial scan.
+    if (!stop_group(targets, count, 0) || !stop_group(targets, count, 1))
+        return report("unknown", 1);
     usleep(300000);
     if (scan_targets(targets) != 0) return report("unknown", 1);
     int fd = channel();
