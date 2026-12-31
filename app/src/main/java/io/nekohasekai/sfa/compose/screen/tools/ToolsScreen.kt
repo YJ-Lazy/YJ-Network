@@ -8,6 +8,9 @@ import kotlinx.coroutines.launch
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -377,14 +380,19 @@ fun ToolsScreen(
         )
 
         if (remoteServer == null) {
-            AwavenueCard()
-            NetworkEntry(navController, enhanced = true)
-            NetworkEntry(navController)
-            if (android.os.Build.VERSION.SDK_INT >= 26) {
-                Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+            Card(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+            ) {
+                NetworkEntry(navController, enhanced = true)
+                ToolDivider()
+                NetworkEntry(navController)
+                if (android.os.Build.VERSION.SDK_INT >= 26) {
+                    ToolDivider()
                     io.nekohasekai.sfa.compose.screen.settings.RootDiagnosticsPanel()
                 }
             }
+            AwavenueCard()
         }
 
         Card(
@@ -578,6 +586,14 @@ internal fun handleSSHNavigation(
 }
 
 @Composable
+private fun ToolDivider() {
+    HorizontalDivider(
+        modifier = Modifier.padding(start = 64.dp, end = 16.dp),
+        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+    )
+}
+
+@Composable
 private fun AwavenueCard() {
     @Suppress("DEPRECATION")
     val zh = androidx.compose.ui.platform.LocalConfiguration.current.locale.language == "zh"
@@ -591,11 +607,26 @@ private fun AwavenueCard() {
         val saved = Awavenue.lastUpdate(context)
         if (stamp == null) stamp = saved
     }
-    Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+    val colors = MaterialTheme.colorScheme
+    Card(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+        colors = CardDefaults.cardColors(containerColor = colors.surfaceContainer),
+    ) {
         ListItem(
-            headlineContent = { Text(if (zh) "秋风广告拦截" else "AWAvenue ad blocking") },
+            leadingContent = {
+                Box(
+                    Modifier.size(36.dp).background(colors.primaryContainer, RoundedCornerShape(12.dp)),
+                    contentAlignment = androidx.compose.ui.Alignment.Center,
+                ) {
+                    Icon(Icons.Outlined.Shield, null, Modifier.size(20.dp), tint = colors.onPrimaryContainer)
+                }
+            },
+            headlineContent = {
+                Text(if (zh) "秋风广告拦截" else "AWAvenue ad blocking", style = MaterialTheme.typography.titleMedium)
+            },
             supportingContent = {
-                Text(if (zh) "AWAvenue · 内置规则，重启服务后生效" else "Bundled rules · Restart the service to apply")
+                Text(if (zh) "重启服务后生效" else "Restart the service to apply",
+                    style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
             },
             trailingContent = { androidx.compose.material3.Switch(checked = enabled, onCheckedChange = null) },
             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
@@ -604,14 +635,15 @@ private fun AwavenueCard() {
                 enabled = it
             },
         )
+        ToolDivider()
         androidx.compose.foundation.layout.Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            Modifier.fillMaxWidth().padding(start = 64.dp, end = 12.dp),
             verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
         ) {
             val info = stamp?.let {
                 (if (zh) "更新于 " else "Updated ") + java.text.DateFormat.getDateTimeInstance(
                     java.text.DateFormat.SHORT, java.text.DateFormat.SHORT).format(java.util.Date(it))
-            } ?: if (zh) "随安装包提供" else "Bundled version"
+            } ?: if (zh) "内置规则" else "Bundled version"
             Text(if (message.isEmpty()) info else info + "\n" + message,
                 modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
             androidx.compose.material3.TextButton(enabled = !busy, onClick = {
@@ -620,7 +652,7 @@ private fun AwavenueCard() {
                 scope.launch {
                     try {
                         stamp = Awavenue.update(context)
-                        message = if (zh) "更新成功，重启服务后生效" else "Updated. Restart the service to apply."
+                        message = if (zh) "更新成功" else "Updated. Restart the service to apply."
                     } catch (e: kotlinx.coroutines.CancellationException) {
                         throw e
                     } catch (_: Exception) {

@@ -2,7 +2,9 @@
 package io.nekohasekai.sfa.compose.screen.routing
 
 import android.os.Build
-import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.outlined.Route
+import androidx.compose.material.icons.outlined.Hub
+import io.nekohasekai.sfa.compose.component.ServiceLinkRow
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -65,20 +67,13 @@ internal class Labels(private val chinese: Boolean) {
 internal fun NetworkEntry(nav: NavController, enhanced: Boolean = false) {
     @Suppress("DEPRECATION") val t = Labels(LocalConfiguration.current.locale.language == "zh")
     val title = if (enhanced) t("强化分流", "Enhanced routing") else t("网络分流与诊断", "Network routing")
-    val summary = if (enhanced) t("按黑白名单筛选应用，批量指定出口", "Batch routes within the active app list") else t("分应用出口、网络拓扑、流量与修复", "App routes, topology, usage and repair")
-    val openRoutes: () -> Unit = { nav.navigate(if (enhanced) "tools/enhanced_routes" else "tools/network_routes") }
-    Card(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).clickable(onClick = openRoutes),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
-    ) {
-        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.titleMedium)
-                Text(summary, style = MaterialTheme.typography.bodySmall)
-            }
-            Text("›", style = MaterialTheme.typography.headlineMedium)
-        }
-    }
+    val summary = if (enhanced) t("按黑白名单批量指定应用出口", "Batch routes within the active app list") else t("出口规则、拓扑、流量与修复", "App routes, topology, usage and repair")
+    ServiceLinkRow(
+        icon = if (enhanced) Icons.Outlined.Route else Icons.Outlined.Hub,
+        title = title,
+        summary = summary,
+        onClick = { nav.navigate(if (enhanced) "tools/enhanced_routes" else "tools/network_routes") },
+    )
 }
 
 @Composable
