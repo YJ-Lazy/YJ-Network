@@ -40,6 +40,7 @@ concurrency:
   group: build-${{ github.ref }}
   cancel-in-progress: false
 env:
+  NEW_YEAR_2027: ${{ github.event_name == 'push' && github.ref == 'refs/heads/dev' && startsWith(github.event.head_commit.message, '[newyear-2027] ') }}
   PUBLISH_RELEASE: ${{ (github.event_name == 'workflow_dispatch' && inputs.publish_release) || (github.event_name == 'push' && github.ref == 'refs/heads/dev' && startsWith(github.event.head_commit.message, '[publish-release] ')) }}
   CORE_VERSION: v1.15.0-alpha.18
   CORE_REF: d23e153a336c860df9c918ee823b22ce1f94bc38
@@ -83,6 +84,9 @@ jobs:
             else
               version="$base_version.$suffix"
             fi
+          fi
+          if [[ "$NEW_YEAR_2027" == true ]]; then
+            version="$base_version-NY2027"
           fi
           sed -i "s/^VERSION_NAME=.*/VERSION_NAME=$version/;s/^VERSION_CODE=.*/VERSION_CODE=$version_code/" version.properties
           printf 'App version: %s (%s)\n' "$version" "$version_code" >> "$GITHUB_STEP_SUMMARY"
@@ -623,3 +627,37 @@ jobs:
           diff -u expected-assets.txt uploaded-assets.txt
           gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease=false --latest=true
           echo "Published complete official release: https://github.com/$GITHUB_REPOSITORY/releases/tag/$tag" >> "$GITHUB_STEP_SUMMARY"
+      - name: Publish signed 2027 New Year edition separately
+        if: env.NEW_YEAR_2027 == 'true' && env.PUBLISH_RELEASE != 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=newyear-2027
+          mkdir newyear
+          for abi in arm64-v8a universal; do
+            cp "central-signed/YJ-Network-release-$abi.apk" "newyear/YJ-Network-NY2027-$abi.apk"
+          done
+          (cd newyear && sha256sum *.apk > SHA256SUMS && sha256sum -c SHA256SUMS)
+          cat > newyear.md <<'NOTES'
+          ## 新年快乐 · 2027
+          山海相连，岁岁平安。
+
+          元旦限定版采用朱红、暖金与米白配色，夜间切换至酒红主题。仪表盘新增日出山峦与烟花贺卡。
+
+          - 基于 1.15.5.0 之后的 dev 分支，包含强化分流、秋风广告规则更新及 Enhance 1.6.9。
+          - 与常规版共用包名和签名，覆盖安装保留配置，不能同时安装。安装前请停止服务并备份配置。后续更新到更高版本号的常规版即可恢复原主题。
+          - 现代 ARM64 设备请选择 arm64-v8a，其他设备可使用 universal。SHA256SUMS 用于核对下载文件。
+          NOTES
+          if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --latest=false \
+              --title "YJ-Network · 2027 元旦限定版" --notes-file newyear.md
+          fi
+          test "$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = true
+          test "$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json targetCommitish --jq .targetCommitish)" = "$GITHUB_SHA"
+          gh release upload "$tag" newyear/* --repo "$GITHUB_REPOSITORY" --clobber
+          gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | sort > actual.txt
+          (cd newyear && printf '%s\n' * | sort) > wanted.txt
+          diff -u wanted.txt actual.txt
+          gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --latest=false --prerelease=false

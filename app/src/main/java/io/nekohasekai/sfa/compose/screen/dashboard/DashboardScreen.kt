@@ -187,6 +187,9 @@ fun DashboardScreen(
             verticalArrangement = Arrangement.spacedBy(10.dp),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = if (isRemote) 84.dp else 16.dp),
         ) {
+            if (io.nekohasekai.sfa.compose.theme.newYearEdition) {
+                item(key = "new-year-2027") { NewYearGreeting() }
+            }
             if (!isRemote) {
                 item(key = "service-overview") {
                     RootSessionPanel(serviceStatus, dashboard = true) {

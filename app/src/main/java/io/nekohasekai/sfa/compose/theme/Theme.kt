@@ -69,6 +69,7 @@ fun Theme(
 ) {
     val palette =
         when {
+            newYearEdition -> newYearPalette(darkTheme)
             dynamicColor && Build.VERSION.SDK_INT >= 31 -> {
                 val context = LocalContext.current
                 if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
