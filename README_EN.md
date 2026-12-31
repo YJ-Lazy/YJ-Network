@@ -40,6 +40,10 @@ New subscriptions keep the original configuration by default. **Fetch & rewrite*
 
 Manual and scheduled updates start from the original subscription. If fetching, rewriting or validation fails, the last valid configuration stays active. Use trusted [JSON Merge Patch scripts](docs/subscription-script-v1.md) only. The rewrite engine accepts native sing-box JSON, not Clash YAML or node links.
 
+## AWAvenue ad blocking
+
+Tools → Network → AWAvenue ad blocking is off by default. The APK bundles [TG-Twilight's sing-box rules](https://github.com/TG-Twilight/AWAvenue-Ads-Rule/blob/0fa882e1479d6482d3311d8913de878e018585f0/Filters/AWAvenue-Ads-Rule-Singbox.json) (GPL-3.0). Update fetches and validates the main branch on demand. Failed updates retain the previous rules. Restart the service after updating or toggling. Filtering applies only to identifiable domains and IPs handled by the core. Profiles and app lists stay unchanged.
+
 ## Network routing and diagnostics
 
 Open **Tools → Network routing**. **Tools → Enhanced routing** supports bulk assignments for selected allowlist apps or unselected blocklist apps. Out-of-scope rules pause until eligible again. Root diagnostics moved to Tools. Save per-profile rules while stopped. Root and VPN have independent settings. Routing is opt-in and changes only the runtime copy.

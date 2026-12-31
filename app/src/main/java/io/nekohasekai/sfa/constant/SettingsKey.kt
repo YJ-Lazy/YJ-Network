@@ -20,6 +20,7 @@ object SettingsKey {
     const val DISABLE_DEPRECATED_WARNINGS = "disable_deprecated_warnings"
 
     const val AUTO_REDIRECT = "auto_redirect"
+    const val AWAVENUE_ENABLED = "awavenue_enabled"
     const val PER_APP_PROXY_ENABLED = "per_app_proxy_enabled"
     const val PER_APP_PROXY_MODE = "per_app_proxy_mode"
     const val PER_APP_PROXY_LIST = "per_app_proxy_list"

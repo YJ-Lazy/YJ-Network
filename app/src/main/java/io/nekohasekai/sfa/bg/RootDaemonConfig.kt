@@ -223,6 +223,7 @@ internal object RootDaemonConfig {
         if (apps.recovered) RootDiagnostics.record(dir, "app_uid_recovered")
         if (apps.missingCount > 0) RootDiagnostics.record(dir, "stale_app_skipped")
         val coreConfig = File(dir, "config.json")
+        if (Settings.awavenueEnabled) io.nekohasekai.sfa.routing.Awavenue.install(context, root)
         val coreContent = root.toString()
         writePrivate(coreConfig, coreContent)
         val generation = (java.nio.ByteBuffer.wrap(java.security.MessageDigest.getInstance("SHA-256")

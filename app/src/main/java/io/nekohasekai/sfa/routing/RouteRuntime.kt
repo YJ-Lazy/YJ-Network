@@ -171,6 +171,12 @@ internal object Channels {
 
 internal object RuntimeRules {
     fun vpn(context: Context, profile: Long, content: String): String {
+        val routed = applyVpnRoutes(context, profile, content)
+        if (!Settings.awavenueEnabled) return routed
+        return JSONObject(routed).also { Awavenue.install(context, it) }.toString()
+    }
+
+    private fun applyVpnRoutes(context: Context, profile: Long, content: String): String {
         if (Settings.serviceMode != ServiceMode.VPN) return content
         val book = RouteStore.read(context, profile, false)
         if (!book.enabled) return content

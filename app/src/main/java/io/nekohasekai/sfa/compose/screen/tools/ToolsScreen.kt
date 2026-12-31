@@ -3,7 +3,10 @@ package io.nekohasekai.sfa.compose.screen.tools
 import android.net.Uri
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import io.nekohasekai.sfa.routing.Awavenue
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -374,6 +377,7 @@ fun ToolsScreen(
         )
 
         if (remoteServer == null) {
+            AwavenueCard()
             NetworkEntry(navController, enhanced = true)
             NetworkEntry(navController)
             if (android.os.Build.VERSION.SDK_INT >= 26) {
@@ -570,5 +574,60 @@ internal fun handleSSHNavigation(
         navController.navigate(
             "tools/tailscale/${Uri.encode(endpointTag)}/peer/${Uri.encode(peer.id)}/ssh",
         )
+    }
+}
+
+@Composable
+private fun AwavenueCard() {
+    @Suppress("DEPRECATION")
+    val zh = androidx.compose.ui.platform.LocalConfiguration.current.locale.language == "zh"
+    var enabled by remember { mutableStateOf(Settings.awavenueEnabled) }
+    val context = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    var stamp by remember { mutableStateOf<Long?>(null) }
+    var message by remember { mutableStateOf("") }
+    androidx.compose.runtime.LaunchedEffect(context) {
+        val saved = Awavenue.lastUpdate(context)
+        if (stamp == null) stamp = saved
+    }
+    Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+        ListItem(
+            headlineContent = { Text(if (zh) "秋风广告拦截" else "AWAvenue ad blocking") },
+            supportingContent = {
+                Text(if (zh) "AWAvenue · 内置规则，重启服务后生效" else "Bundled rules · Restart the service to apply")
+            },
+            trailingContent = { androidx.compose.material3.Switch(checked = enabled, onCheckedChange = null) },
+            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+            modifier = Modifier.toggleable(value = enabled, role = androidx.compose.ui.semantics.Role.Switch) {
+                Settings.awavenueEnabled = it
+                enabled = it
+            },
+        )
+        androidx.compose.foundation.layout.Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+        ) {
+            val info = stamp?.let {
+                (if (zh) "更新于 " else "Updated ") + java.text.DateFormat.getDateTimeInstance(
+                    java.text.DateFormat.SHORT, java.text.DateFormat.SHORT).format(java.util.Date(it))
+            } ?: if (zh) "随安装包提供" else "Bundled version"
+            Text(if (message.isEmpty()) info else info + "\n" + message,
+                modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+            androidx.compose.material3.TextButton(enabled = !busy, onClick = {
+                busy = true
+                message = ""
+                scope.launch {
+                    try {
+                        stamp = Awavenue.update(context)
+                        message = if (zh) "更新成功，重启服务后生效" else "Updated. Restart the service to apply."
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        message = if (zh) "下载或校验失败，保留原规则" else "Update failed. Previous rules retained."
+                    } finally { busy = false }
+                }
+            }) { Text(if (busy) (if (zh) "更新中…" else "Updating…") else if (zh) "更新" else "Update") }
+        }
     }
 }

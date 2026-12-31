@@ -40,6 +40,12 @@ Root 使用配置副本运行。切换到非 TUN 模式前，请检查是否保�
 
 手动和定时更新都从原始订阅开始。下载、覆写或校验失败时保留上一份有效配置。覆写仅支持原生 sing-box JSON，不能直接转换 Clash YAML 或节点分享链接。自定义模式请使用可信来源的 [JSON Merge Patch 脚本](docs/subscription-script-v1.md)。
 
+## 秋风广告拦截
+
+在 **工具 → 网络 → 秋风广告拦截** 开关，默认关闭。随 APK 内置 [AWAvenue-Ads-Rule 官方 sing-box 规则](https://github.com/TG-Twilight/AWAvenue-Ads-Rule/blob/0fa882e1479d6482d3311d8913de878e018585f0/Filters/AWAvenue-Ads-Rule-Singbox.json)（TG-Twilight，GPL-3.0）。点击「更新」从上游 main 分支下载并校验，失败时沿用原规则。更新时间为本机成功下载时间。开关和更新均需重启服务生效。
+
+只过滤核心接管且能识别的域名和 IP，不改订阅或黑白名单。命中误拦时可关闭再重启服务。
+
 ## 网络分流与诊断
 
 **工具 → 强化分流** 支持搜索、多选和批量指定出口。白名单只显示勾选应用，黑名单只显示未勾选应用。超出范围的已存规则暂停，恢复资格后下次启动重新生效。Root 诊断也已移至工具页。

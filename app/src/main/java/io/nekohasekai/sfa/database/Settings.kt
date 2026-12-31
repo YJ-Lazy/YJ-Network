@@ -89,6 +89,7 @@ object Settings {
     const val PER_APP_PROXY_INCLUDE = 2
 
     var autoRedirect by dataStore.boolean(SettingsKey.AUTO_REDIRECT) { false }
+    var awavenueEnabled by dataStore.boolean(SettingsKey.AWAVENUE_ENABLED) { false }
     var perAppProxyEnabled by dataStore.boolean(SettingsKey.PER_APP_PROXY_ENABLED) { false }
     var perAppProxyMode by dataStore.int(SettingsKey.PER_APP_PROXY_MODE) { PER_APP_PROXY_EXCLUDE }
     var perAppProxyList by dataStore.stringSet(SettingsKey.PER_APP_PROXY_LIST) { emptySet() }
