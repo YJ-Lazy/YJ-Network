@@ -135,13 +135,17 @@ static int identify_pid(struct session *s) {
     return len > 0 && len < (ssize_t)sizeof(args) && valid_args(exe, package, args, (size_t)len, s);
 }
 
-static int identify(int fd, struct session *s) {
+static int root_peer(int fd, struct session *s) {
     struct ucred cred;
     socklen_t n = sizeof(cred);
     if (getsockopt(fd, SOL_SOCKET, SO_PEERCRED, &cred, &n) || n != sizeof(cred)
         || cred.uid != 0 || cred.pid <= 1) return 0;
     s->pid = cred.pid;
-    return identify_pid(s);
+    return 1;
+}
+
+static int identify(int fd, struct session *s) {
+    return root_peer(fd, s) && identify_pid(s);
 }
 
 static int report(const char *msg, int rc);
@@ -302,7 +306,37 @@ static int force_stop(void) {
     struct force_target targets[128];
     int found = scan_targets(targets);
     if (found < 0) return report("unknown", 1);
-    if (!found) return report("no_match", 1);
+    int supervisor = 0;
+    for (int i = 0; i < found; ++i) supervisor |= !targets[i].identity.core;
+    if (!supervisor) {
+        // After package replacement the executable link may no longer resolve.
+        // Only the explicitly confirmed emergency operation may request a
+        // protocol shutdown here. Never derive a signal target from this socket.
+        int fd = channel();
+        if (fd >= 0) {
+            struct session peer = {0}, next = {0};
+            if (!root_peer(fd, &peer)) { close(fd); return report("peer_denied", 1); }
+            unsigned long long start = process_start_time(peer.pid);
+            int ok = request(fd, "status", &peer);
+            close(fd);
+            if (!ok) return report("status_denied", 1);
+            fd = channel();
+            if (fd < 0 || !root_peer(fd, &next) || next.pid != peer.pid ||
+                !start || process_start_time(next.pid) != start) {
+                if (fd >= 0) close(fd);
+                return report("peer_changed", 1);
+            }
+            ok = request(fd, "shutdown", &next);
+            close(fd);
+            if (!ok) return report("shutdown_failed", 1);
+            for (int i = 0; i < 30; ++i) {
+                if (process_start_time(peer.pid) != start) break;
+                usleep(100000);
+            }
+            if (process_start_time(peer.pid) == start) return report("still_running", 1);
+        } else if (fd != -2) return report("channel_failed", 1);
+        else if (!found) return report("no_match", 1);
+    }
     size_t count = (size_t)found;
     // Never signal a replacement launched after the initial scan.
     if (!stop_group(targets, count, 0) || !stop_group(targets, count, 1))
@@ -333,7 +367,7 @@ int main(int argc, char **argv) {
     int summary = argc == 2 && !strcmp(argv[1], "card");
     int telemetry = summary || (argc == 2 && !strcmp(argv[1], "live"));
     if (!stop && !force && !telemetry && !(argc == 2 && !strcmp(argv[1],"status"))) return report("unknown", 1);
-    alarm(stop ? 45 : force ? 18 : 9);
+    alarm(stop ? 45 : force ? 55 : 9);
     if (force) return force_stop();
     struct session s = {0};
     enum state state = probe(&s);

@@ -65,6 +65,11 @@ function manager(initial, unsupported=false) {
   ui.toggle.click(); a.current=running.replace('314.','315.'); ui.accept.click();
   await tick();
   assert.match(ui.hint.textContent,/未确认/);
+  const denied=manager('unverified'); await tick();
+  Object.assign(denied,{forceResult:'status_denied',afterForce:'unverified'});
+  denied.fields.force.click(); denied.fields.accept.click(); await tick();
+  await denied.poll();
+  assert.match(denied.fields.hint.textContent,/状态回包校验失败/);
   const emergency=manager('unverified'); await tick();
   assert.equal(emergency.fields.force.hidden,false); emergency.fields.force.click(); emergency.fields.accept.click(); await tick();
   assert.ok(emergency.calls.some(x=>x.endsWith(' force-stop CONFIRM'))); assert.equal(emergency.fields.force.hidden,true);

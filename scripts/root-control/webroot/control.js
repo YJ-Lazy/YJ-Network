@@ -114,6 +114,7 @@ async function inspect(message = '', automatic = false, preserveAudit = false) {
     if (result.text !== 'unverified') throw new Error('unknown');
     session = null;
     forceAvailable = true;
+    if (automatic && el('phase').textContent === '无法确认归属') return;
     clearAudit();
     renderMeter(null);
     show('error','无法确认归属','—','控制接口无法确认归属。可使用紧急停止清理所有已识别的 AsteriskBOX 守护进程。');
@@ -151,7 +152,7 @@ el('force').onclick = () => {
   if (busy || !forceAvailable) return;
   ++revision; repairing = 'force';
   el('question').textContent = '停止所有 AsteriskBOX 及残留的 YJ 核心？';
-  el('detail').textContent = '扫描所有应用包名下的 AsteriskBOX 守护进程，逐个发送 SIGTERM；超时后重新核验 PID、可执行文件和会话 UUID，再发送 SIGKILL。会停止其他 AsteriskBOX 实例并立即中断其网络连接，随后仅停止已核验属于 YJ-Network 的残留 sing-box 核心，包括覆盖安装前的旧进程。退出后将清理与本次开机记录完全匹配的残留规则。';
+  el('detail').textContent = '会中断所有已识别的 AsteriskBOX 实例和残留的 YJ 核心。若更新后无法识别守护进程文件，将核验 Root 控制接口和进程身份，请求守护进程自行退出。仅清理与本次开机记录匹配的网络规则。';
   el('accept').textContent = '强制停止'; el('confirm').hidden = false; el('toggle').disabled = true;
 };
 el('toggle').onclick = () => {
@@ -173,9 +174,22 @@ el('accept').onclick = () => {
     repairing = false;
     perform(async () => {
       el('hint').textContent = '正在停止守护进程并检查 YJ 核心残留…';
-      const result = await run(ctl + ' force-stop CONFIRM', 22000);
+      const result = await run(ctl + ' force-stop CONFIRM', 60000);
       await inspect();
       await verifyDisconnect(result, true);
+      const reasons = new Map([
+        ['peer_denied','无法验证控制接口的 Root 身份'],
+        ['status_denied','守护进程状态回包校验失败'],
+        ['peer_changed','进程已变化或无法读取启动时间'],
+        ['shutdown_failed','守护进程未确认退出请求'],
+        ['still_running','已收到退出回包，但进程仍在运行'],
+        ['channel_failed','无法连接控制接口'],
+        ['no_match','未找到可核验的目标进程'],
+        ['unknown','进程或控制接口未通过退出复查'],
+      ]);
+      if (reasons.has(result.text) && !idleSession()) {
+        el('hint').textContent = '强制停止未完成。' + reasons.get(result.text) + '。';
+      }
     });
     return;
   }

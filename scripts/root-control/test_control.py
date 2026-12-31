@@ -142,7 +142,9 @@ static int meter_socket(void) {
                             if stopping and not failure and not lingering:
                                 (self.proc / "exe").unlink()
                             client.sendall((json.dumps(answer,separators=(',',':'))+'\n').encode())
-                            if stopping or args[-1] != TOKEN:
+                            if stopping and args[0] == "force-stop" and not failure and not lingering:
+                                (self.proc / "stat").unlink(missing_ok=True)
+                            if stopping or (args[-1] != TOKEN and args[0] != "force-stop"):
                                 break
                 except Exception as e:
                     errors.append(e)
@@ -168,6 +170,16 @@ static int meter_socket(void) {
             self.assertFalse(t.is_alive())
             self.assertFalse(errors,errors)
             return proc.returncode,proc.stdout.strip(),seen
+
+    def test_unlinked_supervisor_emergency_rpc(self):
+        self.fixture(exe="/unresolved/old-install/libasteriskd.so", deleted=True)
+        (self.proc / "stat").write_text("1 (a b) S " + "0 " * 18 + "123 0\n")
+        self.assertEqual(self.call('status'), (2, 'unverified', []))
+        for kw in ({'owner':'other'}, {'pid':PID+1}, {'bad_protocol':True}):
+            self.assertEqual(self.call('force-stop','CONFIRM',**kw), (1,'status_denied',['status']))
+        self.assertEqual(self.call('force-stop','CONFIRM',failure=True),
+                         (1,'shutdown_failed',['status','shutdown']))
+        self.assertEqual(self.call('force-stop','CONFIRM'), (0,'closed',['status','shutdown']))
 
     def test_meter_binding_and_totals(self):
         self.fixture()
