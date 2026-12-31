@@ -102,6 +102,19 @@ class AppIconCache(
 
     operator fun get(packageName: String): ImageBitmap? = icons[packageName]
 
+    suspend fun load(packageName: String): ImageBitmap = withContext(packageResourceDispatcher) {
+        icons[packageName] ?: run {
+            val drawable = try {
+                packageManager.getApplicationIcon(packageName)
+            } catch (_: PackageManager.NameNotFoundException) {
+                packageManager.defaultActivityIcon
+            } catch (_: SecurityException) {
+                packageManager.defaultActivityIcon
+            }
+            drawable.toBitmap(sizePx, sizePx).asImageBitmap().also { icons.put(packageName, it) }
+        }
+    }
+
     suspend fun load(packageCache: PackageCache): ImageBitmap = withContext(packageResourceDispatcher) {
         val icon =
             packageCache.appInfo.loadIcon(packageManager)

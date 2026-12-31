@@ -2,6 +2,11 @@
 package io.nekohasekai.sfa.compose.screen.routing
 
 import android.content.Context
+import androidx.compose.foundation.Image
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.style.TextOverflow
+import io.nekohasekai.sfa.compose.shared.AppIconCache
+import io.nekohasekai.sfa.compose.shared.rememberAppIconCache
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -45,7 +50,23 @@ private suspend fun targets(context: Context, extras: Boolean): List<Pair<String
 }
 
 @Composable
-private fun Picker(t: Labels, label: String, values: List<Pair<String, String>>, close: () -> Unit, choose: (String) -> Unit) {
+private fun RowScope.AppIdentity(t: Labels, target: String, name: String, cache: AppIconCache) {
+    val packageName = target.substringAfter('/')
+    val icon by produceState(cache[packageName], cache, packageName) {
+        value = cache[packageName] ?: cache.load(packageName)
+    }
+    Box(Modifier.size(34.dp)) {
+        icon?.let { Image(it, contentDescription = null, modifier = Modifier.fillMaxSize()) }
+    }
+    Column(Modifier.weight(1f).padding(start = 10.dp)) {
+        Text(name, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(t.target(target), style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun Picker(t: Labels, label: String, values: List<Pair<String, String>>, close: () -> Unit, appIcons: AppIconCache? = null, choose: (String) -> Unit) {
     var search by remember { mutableStateOf("") }
     val filtered = remember(values, search) {
         values.filter { it.first.contains(search.trim(), true) || it.second.contains(search.trim(), true) }
@@ -57,7 +78,12 @@ private fun Picker(t: Labels, label: String, values: List<Pair<String, String>>,
             LazyColumn(Modifier.heightIn(max = 350.dp)) {
                 if (filtered.isEmpty()) item { Text(t("无匹配结果", "No matches"), Modifier.padding(12.dp)) }
                 items(filtered) { (key, title) ->
-                    Column(Modifier.fillMaxWidth().clickable { choose(key) }.padding(vertical = 12.dp)) {
+                    if (appIcons != null) {
+                        Row(Modifier.fillMaxWidth().clickable { choose(key) }.padding(vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            androidx.compose.runtime.key(key) { AppIdentity(t, key, title, appIcons) }
+                        }
+                    } else Column(Modifier.fillMaxWidth().clickable { choose(key) }.padding(vertical = 12.dp)) {
                         Text(title, style = MaterialTheme.typography.bodyLarge)
                         if (key.contains('/') && key != title) Hint(t.target(key))
                     }
@@ -73,6 +99,7 @@ internal fun RouteEditor(
     capture: CaptureScope?, dismiss: () -> Unit, save: (List<Assignment>) -> Unit,
 ) {
     val context = LocalContext.current
+    val appIcons = rememberAppIconCache()
     var target by remember { mutableStateOf(existing?.target.orEmpty()) }
     var selected by remember { mutableStateOf(setOf<String>()) }
     val batch = capture != null && existing == null
@@ -166,12 +193,12 @@ internal fun RouteEditor(
                     OutlinedTextField(query, { query = it }, singleLine = true, label = { Text(t("搜索名称或包名", "Name or package")) })
                     LazyColumn(Modifier.heightIn(max = 350.dp)) {
                         if (results.isEmpty()) item { Hint(t("当前名单下无匹配应用", "No eligible apps match")) }
-                        items(results) { (key, name) ->
+                        items(results.distinctBy { it.first }, key = { it.first }) { (key, name) ->
                             Row(Modifier.fillMaxWidth().clickable {
                                 draft = if (key in draft) draft - key else draft + key
-                            }.padding(vertical = 8.dp)) {
-                                Checkbox(key in draft, null)
-                                Column(Modifier.padding(start = 8.dp)) { Text(name); Hint(t.target(key)) }
+                            }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                AppIdentity(t, key, name, appIcons)
+                                Checkbox(key in draft, null, modifier = Modifier.padding(start = 8.dp))
                             }
                         }
                     }
@@ -185,7 +212,7 @@ internal fun RouteEditor(
             }, dismissButton = { TextButton(onClick = { picker = "" }) { Text(t("取消", "Cancel")) } })
     } else if (picker == "apps") {
         Picker(t, if (host) t("设备", "Clients") else t("应用", "Apps"),
-            apps.orEmpty().filter { it.first.startsWith("host/") == host }, { picker = "" }) {
+            apps.orEmpty().filter { it.first.startsWith("host/") == host }, { picker = "" }, appIcons = if (host) null else appIcons) {
             if (host) ip = it.substringAfter('/') else target = it
             picker = ""
         }
