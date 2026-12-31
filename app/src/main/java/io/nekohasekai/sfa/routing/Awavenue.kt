@@ -8,18 +8,26 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
 internal object Awavenue {
     private const val URL_RAW = "https://raw.githubusercontent.com/TG-Twilight/AWAvenue-Ads-Rule/main/Filters/AWAvenue-Ads-Rule-Singbox.json"
+    private val sources = listOf(
+        "GitHub" to URL_RAW,
+        "AWAvenue CDN" to "https://cdn.uura.cn/AWAvenue/AWAvenue-Ads-Rule-Singbox.json",
+        "GitHub API" to "https://api.github.com/repos/TG-Twilight/AWAvenue-Ads-Rule/contents/Filters/AWAvenue-Ads-Rule-Singbox.json?ref=main",
+        "jsDelivr" to "https://cdn.jsdelivr.net/gh/TG-Twilight/AWAvenue-Ads-Rule@main/Filters/AWAvenue-Ads-Rule-Singbox.json",
+    )
     private const val LIMIT = 2 * 1024 * 1024
     private val keys = setOf("domain", "domain_suffix", "domain_keyword", "domain_regex", "ip_cidr")
     private val host = Regex("[a-zA-Z0-9_.-]{1,253}")
 
     internal fun parse(text: String): JSONObject {
-        val doc = JSONObject(text)
+        val doc = JSONObject(text.removePrefix("\uFEFF"))
         val rules = doc.getJSONArray("rules")
         require(doc.getInt("version") == 3 && rules.length() == 1)
         val source = rules.getJSONObject(0)
@@ -68,15 +76,66 @@ internal object Awavenue {
         return file.baseFile.lastModified()
     }
 
+    private class HttpFailure(val status: Int) : java.io.IOException()
+    class UpdateFailure(val details: String, val storage: Boolean = false) : java.io.IOException(details)
+
+    internal fun fetchFirst(download: (String) -> ByteArray): ByteArray {
+        val errors = mutableListOf<String>()
+        for ((name, url) in sources) {
+            val bytes = try {
+                download(url)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val reason = when (e) {
+                    is HttpFailure -> "HTTP ${e.status}"
+                    is java.net.UnknownHostException -> "DNS"
+                    is java.net.SocketTimeoutException -> "TIMEOUT"
+                    is javax.net.ssl.SSLException -> "TLS"
+                    is IllegalArgumentException -> "SIZE"
+                    else -> "NETWORK"
+                }
+                errors.add("$name $reason")
+                continue
+            }
+            try {
+                parse(bytes.toString(Charsets.UTF_8))
+                return bytes
+            } catch (_: Exception) {
+                errors.add("$name FORMAT")
+            }
+        }
+        throw UpdateFailure(errors.joinToString(" · "))
+    }
+
     suspend fun update(context: Context) = withContext(Dispatchers.IO) {
-        val http = URL(URL_RAW).openConnection() as HttpURLConnection
+        val jobContext = currentCoroutineContext()
+        val bytes = fetchFirst { url ->
+            jobContext.ensureActive()
+            download(url)
+        }
+        jobContext.ensureActive()
         try {
-            http.connectTimeout = 10000
-            http.readTimeout = 15000
+            save(context, bytes)
+        } catch (e: Exception) {
+            throw UpdateFailure(e.javaClass.simpleName, storage = true)
+        }
+    }
+
+    private fun download(url: String): ByteArray {
+        val http = URL(url).openConnection() as HttpURLConnection
+        try {
+            http.connectTimeout = 5000
+            http.readTimeout = 8000
             http.useCaches = false
             http.instanceFollowRedirects = false
             http.setRequestProperty("Cache-Control", "no-cache")
-            check(http.responseCode == 200)
+            http.setRequestProperty("User-Agent", "YJ-Network/Android")
+            if (url.startsWith("https://api.github.com/")) {
+                http.setRequestProperty("Accept", "application/vnd.github.raw+json")
+            }
+            val status = http.responseCode
+            if (status != 200) throw HttpFailure(status)
             val output = ByteArrayOutputStream()
             http.inputStream.use { input ->
                 val buffer = ByteArray(8192)
@@ -87,9 +146,7 @@ internal object Awavenue {
                     output.write(buffer, 0, n)
                 }
             }
-            val bytes = output.toByteArray()
-            parse(bytes.toString(Charsets.UTF_8))
-            save(context, bytes)
+            return output.toByteArray()
         } finally { http.disconnect() }
     }
 

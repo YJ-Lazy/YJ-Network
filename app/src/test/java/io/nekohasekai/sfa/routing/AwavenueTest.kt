@@ -27,4 +27,26 @@ class AwavenueTest {
             assertTrue(runCatching { Awavenue.parse(bad) }.isFailure)
         }
     }
+
+    @Test fun fallbackAfterBlockedHostAndInvalidContent() {
+        var attempts = 0
+        val result = Awavenue.fetchFirst {
+            when (++attempts) {
+                1 -> throw java.net.UnknownHostException()
+                2 -> "<html>blocked</html>".toByteArray()
+                else -> sample.toByteArray()
+            }
+        }
+        assertEquals(3, attempts)
+        assertArrayEquals(sample.toByteArray(), result)
+    }
+
+    @Test fun allFailedSourcesAreReported() {
+        val failure = assertThrows(Awavenue.UpdateFailure::class.java) {
+            Awavenue.fetchFirst { throw java.net.SocketTimeoutException() }
+        }
+        assertTrue(failure.details.contains("GitHub TIMEOUT"))
+        assertTrue(failure.details.contains("jsDelivr TIMEOUT"))
+        assertFalse(failure.storage)
+    }
 }

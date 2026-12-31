@@ -655,8 +655,14 @@ private fun AwavenueCard() {
                         message = if (zh) "更新成功" else "Updated. Restart the service to apply."
                     } catch (e: kotlinx.coroutines.CancellationException) {
                         throw e
-                    } catch (_: Exception) {
-                        message = if (zh) "下载或校验失败，保留原规则" else "Update failed. Previous rules retained."
+                    } catch (e: Awavenue.UpdateFailure) {
+                        message = if (zh) {
+                            val reason = e.details.replace("TIMEOUT", "超时").replace("FORMAT", "格式不兼容")
+                                .replace("NETWORK", "连接失败").replace("SIZE", "文件过大").replace("DNS", "域名解析失败")
+                            (if (e.storage) "保存失败" else "更新失败，沿用原规则") + "\n" + reason
+                        } else (if (e.storage) "Save failed" else "Update failed. Keeping previous rules.") + "\n" + e.details
+                    } catch (e: Exception) {
+                        message = (if (zh) "更新失败 " else "Update failed ") + e.javaClass.simpleName
                     } finally { busy = false }
                 }
             }) { Text(if (busy) (if (zh) "更新中…" else "Updating…") else if (zh) "更新" else "Update") }
